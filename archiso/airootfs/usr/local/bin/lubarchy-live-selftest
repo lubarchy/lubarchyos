@@ -7,12 +7,13 @@ if ! grep -qw 'lubarchy\.selftest=1' /proc/cmdline; then
 fi
 
 LOG="/dev/ttyS0"
-if [[ ! -w "$LOG" ]]; then
-    LOG="/tmp/lubarchy-selftest.log"
-fi
+FALLBACK="/tmp/lubarchy-selftest.log"
 
 emit() {
-    echo "$*" | tee -a "$LOG" >/dev/null
+    echo "$*" >> "$FALLBACK"
+    if [[ -e "$LOG" ]]; then
+        echo "$*" | sudo tee -a "$LOG" >/dev/null 2>&1 || true
+    fi
 }
 
 sleep 5
