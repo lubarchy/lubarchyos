@@ -30,7 +30,7 @@ cat <<EOF > "$PROFILE_DIR/pacman.conf"
 HoldPkg = pacman glibc
 Architecture = auto
 CheckSpace
-ParallelDownloads = 5
+ParallelDownloads = 10
 SigLevel = Required DatabaseOptional
 LocalFileSigLevel = Optional
 
