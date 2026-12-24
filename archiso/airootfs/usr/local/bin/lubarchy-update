@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "=== 1. Updating System & Official Packages (pacman) ==="
+sudo pacman -Syu
+
+echo "=== 2. Updating AUR Packages (yay) ==="
+if command -v yay >/dev/null 2>&1; then
+    yay -Sua
+fi
+
+echo "=== 3. Updating Dev Runtimes (mise) ==="
+if command -v mise >/dev/null 2>&1; then
+    mise upgrade
+fi
+
+echo "[Lubarchy] All packages and runtimes are up to date."

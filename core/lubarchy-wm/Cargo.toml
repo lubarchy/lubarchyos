@@ -1,0 +1,6 @@
+[package]
+name = "lubarchy-wm"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Hyprland IPC and Quickshell theme/widget manager for Lubarchy OS"

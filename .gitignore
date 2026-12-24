@@ -1,6 +1,8 @@
 # Local audit & build artifacts
 audit/
 lubarchyos_source_iso/
+build-work/
+out/
 *.iso
 *.img
 

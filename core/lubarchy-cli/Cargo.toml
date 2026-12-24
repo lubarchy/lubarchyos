@@ -1,0 +1,10 @@
+[package]
+name = "lubarchy-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Unified CLI and local HTTP/MCP daemon for Lubarchy OS"
+
+[[bin]]
+name = "lubarchy"
+path = "src/main.rs"

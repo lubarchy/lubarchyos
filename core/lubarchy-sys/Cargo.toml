@@ -1,0 +1,6 @@
+[package]
+name = "lubarchy-sys"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "System package, snapshot, GPU, and systemd wrappers for Lubarchy OS"

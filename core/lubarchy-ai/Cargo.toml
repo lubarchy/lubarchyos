@@ -1,0 +1,6 @@
+[package]
+name = "lubarchy-ai"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Provider-agnostic connector library for Lubarchy OS"

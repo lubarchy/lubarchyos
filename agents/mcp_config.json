@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "lubarchy-core": {
+      "command": "/usr/local/bin/lubarchy",
+      "args": ["mcp", "--serve"]
+    },
+    "ollama-local": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-ollama"],
+      "env": {
+        "OLLAMA_HOST": "http://127.0.0.1:11434"
+      }
+    },
+    "hexstrike-tool": {
+      "command": "/usr/local/bin/hexstrike",
+      "args": ["--mcp"]
+    },
+    "rea-tool": {
+      "command": "/usr/local/bin/rea",
+      "args": ["--mcp"]
+    },
+    "context7-docs": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"]
+    }
+  }
+}
