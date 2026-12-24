@@ -24,7 +24,8 @@ ENV_FILE="$ENV_DIR/lubarchy-gpu.conf"
 MODPROBE_NVIDIA="/etc/modprobe.d/nvidia.conf"
 LIMINE_NVIDIA="/etc/limine-entry-tool.d/lubarchy-nvidia.conf"
 GPU_INFO="$(lspci -nn 2>/dev/null | grep -E 'VGA|3D|Display' || true)"
-VIRT_TYPE="$(systemd-detect-virt 2>/dev/null || echo 'none')"
+VIRT_TYPE="$(systemd-detect-virt 2>/dev/null || true)"
+VIRT_TYPE="${VIRT_TYPE:-none}"
 
 run_cmd() {
     if [[ "$DRY_RUN" -eq 1 ]]; then
