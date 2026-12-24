@@ -1,0 +1,19 @@
+# Local audit & build artifacts
+audit/
+lubarchyos_source_iso/
+*.iso
+*.img
+
+# Private planning documents
+*.docx
+PROJECT_LOOP.md
+LUBARCHY_MASTER_SPEC.md
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# Build & dependency outputs
+target/
+node_modules/
