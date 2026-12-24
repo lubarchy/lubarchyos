@@ -1,0 +1,7 @@
+{
+  "id": "lubarchy.workspaces",
+  "name": "Workspaces",
+  "version": "0.1.0",
+  "kind": "bar-widget",
+  "enabled": true
+}

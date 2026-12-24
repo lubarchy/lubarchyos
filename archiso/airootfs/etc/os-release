@@ -1,0 +1,12 @@
+NAME="Lubarchy OS"
+PRETTY_NAME="Lubarchy OS"
+ID=lubarchy
+ID_LIKE=arch
+BUILD_ID="rolling"
+VERSION_ID="0.1.0"
+ANSI_COLOR="38;2;56;189;248"
+HOME_URL="https://github.com/lubarchy/lubarchyos"
+DOCUMENTATION_URL="https://github.com/lubarchy/lubarchyos/blob/main/system-docs/SYSTEM_MAP.md"
+SUPPORT_URL="https://github.com/lubarchy/lubarchyos/discussions"
+BUG_REPORT_URL="https://github.com/lubarchy/lubarchyos/issues"
+LOGO=lubarchy

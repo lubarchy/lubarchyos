@@ -1,0 +1,32 @@
+# Minimal Lubarchy OS Plymouth script
+Window.SetBackgroundTopColor(0.059, 0.090, 0.165);
+Window.SetBackgroundBottomColor(0.031, 0.047, 0.094);
+
+title.image = Image.Text("LUBARCHY OS", 0.90, 0.94, 0.98, 1, "Sans 24");
+title.sprite = Sprite(title.image);
+title.sprite.SetPosition(Window.GetWidth() / 2 - title.image.GetWidth() / 2, Window.GetHeight() * 0.44);
+
+subtitle.image = Image.Text("Starting system...", 0.22, 0.74, 0.97, 1, "Monospace 11");
+subtitle.sprite = Sprite(subtitle.image);
+subtitle.sprite.SetPosition(Window.GetWidth() / 2 - subtitle.image.GetWidth() / 2, Window.GetHeight() * 0.52);
+
+bar_width = 240;
+bar_height = 4;
+bar_x = Window.GetWidth() / 2 - bar_width / 2;
+bar_y = Window.GetHeight() * 0.58;
+
+fun progress_callback(duration, progress) {
+    if (progress < 0) progress = 0;
+    if (progress > 1) progress = 1;
+    fill_w = Math.Int(bar_width * progress);
+    if (fill_w < 1) fill_w = 1;
+    bar_img = Image.Text("".SubString(0, 0), 0.22, 0.74, 0.97);
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun display_message_callback(text) {
+    msg_img = Image.Text(text, 0.58, 0.64, 0.72, 1, "Monospace 10");
+    msg_sprite = Sprite(msg_img);
+    msg_sprite.SetPosition(Window.GetWidth() / 2 - msg_img.GetWidth() / 2, Window.GetHeight() * 0.62);
+}
+Plymouth.SetMessageFunction(display_message_callback);

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Cycle Lubarchy Theme
+Comment=Switch to the next unified desktop theme
+Exec=lubarchy-theme-set --next
+Icon=preferences-desktop-theme
+Terminal=false
+Type=Application
+Categories=Settings;DesktopSettings;

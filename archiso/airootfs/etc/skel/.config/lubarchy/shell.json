@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "shell": "quickshell",
+  "bar": {
+    "position": "top",
+    "height": 34,
+    "layout": {
+      "left": [
+        { "id": "lubarchy.workspaces" }
+      ],
+      "center": [
+        { "id": "lubarchy.clock", "format": "ddd HH:mm" }
+      ],
+      "right": [
+        { "id": "lubarchy.system-status" }
+      ]
+    }
+  },
+  "theme": {
+    "active": "midnight"
+  },
+  "plugins": []
+}

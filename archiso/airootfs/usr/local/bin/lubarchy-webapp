@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+URL="${1:-}"
+if [[ -z "$URL" ]]; then
+    echo "Usage: lubarchy-webapp <url>" >&2
+    exit 1
+fi
+for browser in chromium google-chrome-stable brave firefox; do
+    if command -v "$browser" >/dev/null 2>&1; then
+        exec "$browser" --app="$URL"
+    fi
+done
+exec xdg-open "$URL"

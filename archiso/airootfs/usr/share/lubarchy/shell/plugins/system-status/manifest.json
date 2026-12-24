@@ -1,0 +1,7 @@
+{
+  "id": "lubarchy.system-status",
+  "name": "System Status",
+  "version": "0.1.0",
+  "kind": "bar-widget",
+  "enabled": true
+}

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Activity Monitor
+Comment=Interactive system resource monitor
+Exec=lubarchy-launch-tui btop
+Icon=utilities-system-monitor
+Terminal=false
+Type=Application
+Categories=System;Monitor;

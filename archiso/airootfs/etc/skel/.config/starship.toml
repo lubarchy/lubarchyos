@@ -1,0 +1,2 @@
+format = "$directory$git_branch$git_status$rust$nodejs$python$dotnet$character"
+add_newline = false

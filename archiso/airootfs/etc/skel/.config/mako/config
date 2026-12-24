@@ -1,0 +1,6 @@
+font=JetBrainsMono Nerd Font 10
+border-size=2
+border-radius=8
+padding=12
+default-timeout=5000
+include=~/.config/lubarchy/themes/active/mako.conf

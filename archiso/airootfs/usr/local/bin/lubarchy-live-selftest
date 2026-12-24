@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# Runs only when kernel cmdline contains lubarchy.selftest=1
+if ! grep -qw 'lubarchy\.selftest=1' /proc/cmdline; then
+    exit 0
+fi
+
+LOG="/dev/ttyS0"
+if [[ ! -w "$LOG" ]]; then
+    LOG="/tmp/lubarchy-selftest.log"
+fi
+
+emit() {
+    echo "$*" | tee -a "$LOG" >/dev/null
+}
+
+sleep 5
+PASS=1
+
+emit "=== LUBARCHY_SELFTEST_START ==="
+emit "KERNEL=$(uname -r)"
+emit "OS_ID=$(. /etc/os-release && echo "$ID")"
+emit "OS_NAME=$(. /etc/os-release && echo "$PRETTY_NAME")"
+emit "GPU=$(lspci -k 2>/dev/null | grep -A 2 -E 'VGA|3D|Display' | tr '\n' ' ')"
+emit "SYSCTL_BBR=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo missing)"
+emit "SYSCTL_SWAPPINESS=$(sysctl -n vm.swappiness 2>/dev/null || echo missing)"
+emit "SYSCTL_INOTIFY=$(sysctl -n fs.inotify.max_user_watches 2>/dev/null || echo missing)"
+
+if command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1; then
+    emit "HYPRLAND=OK $(hyprctl version | head -n 1)"
+    emit "MONITORS=$(hyprctl monitors | grep -E '^Monitor ' | tr '\n' ' ')"
+else
+    emit "HYPRLAND=FAIL"
+    PASS=0
+fi
+
+if pgrep -a quickshell >/dev/null 2>&1; then
+    emit "QUICKSHELL=OK $(pgrep -a quickshell | head -n 1)"
+else
+    emit "QUICKSHELL=FAIL"
+    PASS=0
+fi
+
+MISSING_APPS=""
+for app in ghostty nautilus gnome-calculator mpv imv grim slurp satty fuzzel mako btrfs snapper limine; do
+    command -v "$app" >/dev/null 2>&1 || MISSING_APPS="$MISSING_APPS $app"
+done
+if [[ -z "$MISSING_APPS" ]]; then
+    emit "APPS=OK"
+else
+    emit "APPS=FAIL missing:$MISSING_APPS"
+    PASS=0
+fi
+
+if lubarchy-theme-set tokyo-night >/dev/null 2>&1 \
+   && [[ "$(lubarchy-theme-set --current)" == "tokyo-night" ]] \
+   && [[ -f "$HOME/.config/lubarchy/themes/active/hyprland.lua" ]] \
+   && lubarchy-theme-set midnight >/dev/null 2>&1; then
+    emit "THEME_SWITCH=OK"
+else
+    emit "THEME_SWITCH=FAIL"
+    PASS=0
+fi
+
+if [[ "$PASS" -eq 1 ]]; then
+    emit "=== LUBARCHY_SELFTEST_PASS ==="
+else
+    emit "=== LUBARCHY_SELFTEST_FAIL ==="
+fi
+
+sync
+sudo poweroff -f || true

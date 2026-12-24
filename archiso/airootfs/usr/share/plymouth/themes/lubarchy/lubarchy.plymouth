@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Lubarchy OS
+Description=Minimal dark splash theme for Lubarchy OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/lubarchy
+ScriptFile=/usr/share/plymouth/themes/lubarchy/lubarchy.script
