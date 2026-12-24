@@ -20,7 +20,17 @@ if [[ ! -f "$MIRRORLIST" ]]; then
 fi
 
 echo "[Lubarchy] Preparing isolated archiso build workspace in $WORK_ROOT"
-sudo rm -rf "$PROFILE_DIR" "$WORK_DIR"
+# Safely unmount any stale pseudo-filesystems left behind by an aborted pacstrap
+if mount | grep -qF "$WORK_DIR"; then
+    while read -r mp; do
+        [[ -n "$mp" ]] && sudo umount -l "$mp"
+    done < <(mount | grep -F "$WORK_DIR" | awk '{print $3}' | sort -r)
+fi
+if mount | grep -qF "$WORK_DIR"; then
+    echo "Error: active mount still present under $WORK_DIR; aborting cleanup." >&2
+    exit 1
+fi
+sudo rm --one-file-system -rf "$PROFILE_DIR" "$WORK_DIR"
 mkdir -p "$PROFILE_DIR" "$WORK_DIR" "$OUT_DIR"
 
 cp -a "$SCRIPT_DIR"/. "$PROFILE_DIR"/
