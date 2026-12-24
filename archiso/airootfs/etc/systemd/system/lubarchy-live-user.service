@@ -1,0 +1,12 @@
+[Unit]
+Description=Prepare Lubarchy live user home directory and permissions
+After=systemd-sysusers.service local-fs.target
+Before=greetd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/bash -c 'id lubarchy >/dev/null 2>&1 || useradd -m -u 1000 -G wheel,video,audio,input,seat,storage -s /usr/bin/bash lubarchy; passwd -d lubarchy >/dev/null 2>&1 || true; if [ ! -f /home/lubarchy/.lubarchy-initialized ]; then mkdir -p /home/lubarchy && cp -an /etc/skel/. /home/lubarchy/ && touch /home/lubarchy/.lubarchy-initialized; fi; chown -R lubarchy:lubarchy /home/lubarchy'
+
+[Install]
+WantedBy=multi-user.target

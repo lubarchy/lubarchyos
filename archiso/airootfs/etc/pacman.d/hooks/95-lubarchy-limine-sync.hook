@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = linux
+Target = linux-lts
+Target = snapper
+
+[Action]
+Description = Synchronizing Limine snapshot boot entries...
+When = PostTransaction
+Exec = /usr/local/bin/lubarchy-limine-sync
