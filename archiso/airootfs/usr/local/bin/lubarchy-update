@@ -1,17 +1,73 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+DRY_RUN=0
+NO_SNAPSHOT=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) DRY_RUN=1 ;;
+        --no-snapshot) NO_SNAPSHOT=1 ;;
+        -h|--help)
+            echo "Usage: lubarchy-update [--dry-run] [--no-snapshot]"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            exit 1
+            ;;
+    esac
+done
+
+run_cmd() {
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "[dry-run] $*"
+    else
+        "$@"
+    fi
+}
+
+PRE_NUM=""
+cleanup() {
+    local rc=$?
+    if [[ -n "$PRE_NUM" && "$DRY_RUN" -eq 0 ]]; then
+        echo "=== Creating post-update Btrfs snapshot (linked to #$PRE_NUM) ==="
+        sudo snapper -c root create --type post --pre-number "$PRE_NUM" --description "lubarchy-update complete (rc=$rc)" || true
+        if command -v lubarchy-limine-sync >/dev/null 2>&1; then
+            sudo lubarchy-limine-sync || true
+        fi
+    fi
+}
+trap cleanup EXIT
+
+if [[ "$NO_SNAPSHOT" -eq 0 ]] && command -v snapper >/dev/null 2>&1; then
+    ROOT_FS="$(findmnt -n -o FSTYPE / 2>/dev/null || echo '')"
+    if [[ "$ROOT_FS" == "btrfs" && -f /etc/snapper/configs/root ]]; then
+        echo "=== 0. Creating pre-update Btrfs snapshot ==="
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "[dry-run] sudo snapper -c root create --type pre --print-number --description 'lubarchy-update'"
+        else
+            PRE_NUM="$(sudo snapper -c root create --type pre --print-number --description 'lubarchy-update' || true)"
+            [[ -n "$PRE_NUM" ]] && echo "[Lubarchy] Created pre-update snapshot #$PRE_NUM"
+        fi
+    fi
+fi
+
 echo "=== 1. Updating System & Official Packages (pacman) ==="
-sudo pacman -Syu
+run_cmd sudo pacman -Syu
 
 echo "=== 2. Updating AUR Packages (yay) ==="
 if command -v yay >/dev/null 2>&1; then
-    yay -Sua
+    run_cmd yay -Sua
+else
+    echo "[Lubarchy] yay not installed; skipping AUR update."
 fi
 
 echo "=== 3. Updating Dev Runtimes (mise) ==="
 if command -v mise >/dev/null 2>&1; then
-    mise upgrade
+    run_cmd mise upgrade
+else
+    echo "[Lubarchy] mise not installed; skipping runtime update."
 fi
 
 echo "[Lubarchy] All packages and runtimes are up to date."

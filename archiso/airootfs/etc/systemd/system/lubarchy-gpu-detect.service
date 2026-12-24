@@ -1,0 +1,12 @@
+[Unit]
+Description=Detect GPU hardware and configure Lubarchy Wayland environment
+After=local-fs.target systemd-udev-settle.service
+Before=greetd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/lubarchy-gpu-detect.sh --env-only
+
+[Install]
+WantedBy=multi-user.target
