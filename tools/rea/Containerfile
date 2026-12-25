@@ -1,0 +1,32 @@
+FROM docker.io/library/debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        binutils \
+        coreutils \
+        elfutils \
+        file \
+        gdb \
+        jq \
+        python3 \
+        xxd \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 1000 rea \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/rea --shell /usr/sbin/nologin rea \
+    && mkdir -p /workspace \
+    && chown rea:rea /workspace
+
+COPY rea-mcp.py /usr/local/bin/rea-mcp.py
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/rea-mcp.py /usr/local/bin/entrypoint.sh
+
+WORKDIR /workspace
+USER rea
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["--version"]
