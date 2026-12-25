@@ -1,0 +1,50 @@
+FROM docker.io/library/golang:1.27-bookworm AS builder
+
+ENV CGO_ENABLED=0 \
+    GOBIN=/out/bin \
+    GOFLAGS="-trimpath"
+
+RUN mkdir -p /out/bin && go install -ldflags="-s -w" github.com/ffuf/ffuf/v2@latest
+RUN go install -ldflags="-s -w" github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
+RUN go install -ldflags="-s -w" github.com/projectdiscovery/httpx/cmd/httpx@latest
+RUN go install -ldflags="-s -w" github.com/projectdiscovery/dnsx/cmd/dnsx@latest
+RUN go install -ldflags="-s -w" github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
+RUN go install -ldflags="-s -w" github.com/tomnomnom/anew@latest
+RUN go install -ldflags="-s -w" github.com/tomnomnom/waybackurls@latest
+
+FROM docker.io/library/debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        dnsutils \
+        iputils-ping \
+        jq \
+        netcat-openbsd \
+        nmap \
+        openssl \
+        python3 \
+        traceroute \
+        whois && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /out/bin/ /usr/local/bin/
+COPY hexstrike-mcp.py /usr/local/bin/hexstrike-mcp.py
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+
+RUN chmod 0755 /usr/local/bin/hexstrike-mcp.py /usr/local/bin/entrypoint.sh && \
+    groupadd --gid 1000 hexstrike && \
+    useradd --uid 1000 --gid 1000 --create-home --home-dir /home/hexstrike --shell /bin/bash hexstrike && \
+    mkdir -p /workspace && \
+    chown 1000:1000 /workspace /home/hexstrike
+
+ENV HOME=/home/hexstrike
+
+WORKDIR /workspace
+USER hexstrike
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["--version"]
