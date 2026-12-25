@@ -24,4 +24,6 @@ file_permissions=(
   ["/usr/local/bin/lubarchy-live-selftest"]="0:0:755"
   ["/usr/local/bin/lubarchy-launch-tui"]="0:0:755"
   ["/usr/local/bin/lubarchy-webapp"]="0:0:755"
+  ["/usr/local/bin/hexstrike"]="0:0:755"
+  ["/usr/local/bin/rea"]="0:0:755"
 )
