@@ -54,6 +54,141 @@ else
     PASS=0
 fi
 
+MISSING_BINS=""
+for bin in lubarchy lubarchy-new hexstrike rea lubarchy-update lubarchy-limine-sync lubarchy-gpu-detect.sh lubarchy-theme-set; do
+    command -v "$bin" >/dev/null 2>&1 || MISSING_BINS="$MISSING_BINS $bin"
+done
+if [[ -z "$MISSING_BINS" ]]; then
+    emit "EXTRA_BINS=OK"
+else
+    emit "EXTRA_BINS=FAIL missing:$MISSING_BINS"
+    PASS=0
+fi
+
+# App Launcher .desktop entries check
+DESKTOP_COUNT="$(find /usr/share/applications -maxdepth 1 -name '*.desktop' 2>/dev/null | wc -l)"
+if [[ -f /usr/share/applications/lubarchy-activity-monitor.desktop ]] \
+   && [[ -f /usr/share/applications/lubarchy-theme-switcher.desktop ]] \
+   && [[ "$DESKTOP_COUNT" -ge 5 ]]; then
+    emit "DESKTOP_ENTRIES=OK count=$DESKTOP_COUNT"
+else
+    emit "DESKTOP_ENTRIES=FAIL count=$DESKTOP_COUNT"
+    PASS=0
+fi
+
+# Audio readiness check (socket-activated in headless QEMU without sound card)
+MISSING_AUDIO=""
+for abin in pipewire wireplumber wpctl pamixer; do
+    command -v "$abin" >/dev/null 2>&1 || MISSING_AUDIO="$MISSING_AUDIO $abin"
+done
+wpctl status >/dev/null 2>&1 || true
+PW_STATE="$(systemctl --user is-active pipewire.socket 2>/dev/null || echo inactive)"
+PW_SVC="$(systemctl --user is-active pipewire.service 2>/dev/null || echo inactive)"
+WP_SVC="$(systemctl --user is-active wireplumber.service 2>/dev/null || echo inactive)"
+if [[ -z "$MISSING_AUDIO" ]] && { [[ "$PW_STATE" == "active" ]] || [[ "$PW_SVC" == "active" ]]; }; then
+    emit "AUDIO=OK pipewire.socket=$PW_STATE pipewire.service=$PW_SVC wireplumber.service=$WP_SVC"
+else
+    emit "AUDIO=FAIL missing:$MISSING_AUDIO pipewire.socket=$PW_STATE pipewire.service=$PW_SVC wireplumber.service=$WP_SVC"
+    PASS=0
+fi
+
+# Networking readiness check
+NM_STATE="$(systemctl is-active NetworkManager 2>/dev/null || echo inactive)"
+NM_CONN_CFG="missing"
+if [[ -f /etc/NetworkManager/conf.d/20-connectivity-none.conf ]]; then
+    NM_CONN_CFG="disabled"
+fi
+GLOBAL_IP4="$(ip -o -4 addr show scope global 2>/dev/null | awk '{print $2":"$4}' | tr '\n' ' ')"
+if [[ "$NM_STATE" == "active" ]] && nmcli general status >/dev/null 2>&1 && [[ -n "$GLOBAL_IP4" ]]; then
+    emit "NETWORK=OK nm=$NM_STATE connectivity=$NM_CONN_CFG addr=$GLOBAL_IP4"
+else
+    emit "NETWORK=FAIL nm=$NM_STATE connectivity=$NM_CONN_CFG addr=$GLOBAL_IP4"
+    PASS=0
+fi
+
+# lubarchy CLI, MCP & /usr/share/lubarchy/ assets
+if CLI_VER="$(lubarchy --version 2>&1)"; then
+    emit "LUBARCHY_CLI=OK $CLI_VER"
+else
+    emit "LUBARCHY_CLI=FAIL"
+    PASS=0
+fi
+
+MCP_TOOLS="$(printf '%s\n%s\n' \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"selftest","version":"1"}}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+    | timeout 10 lubarchy mcp --serve 2>/dev/null \
+    | python3 -c '
+import sys, json
+count = 0
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        msg = json.loads(line)
+    except Exception:
+        continue
+    if msg.get("id") == 2:
+        tools = msg.get("result", {}).get("tools", [])
+        count = len(tools)
+print(count)
+' 2>/dev/null || echo 0)"
+if [[ "$MCP_TOOLS" -eq 9 ]]; then
+    emit "LUBARCHY_MCP=OK tools=$MCP_TOOLS"
+else
+    emit "LUBARCHY_MCP=FAIL tools=$MCP_TOOLS"
+    PASS=0
+fi
+
+MISSING_ASSETS=""
+for f in \
+    /usr/share/lubarchy/SYSTEM_MAP.md \
+    /usr/share/lubarchy/mcp_config.json \
+    /usr/share/lubarchy/schemas/theme.schema.json \
+    /usr/share/lubarchy/schemas/widget.schema.json \
+    /usr/share/lubarchy/schemas/validate.py \
+    /usr/share/lubarchy/skills/lubarchy-core.md \
+    /usr/share/lubarchy/skills/hyprland-widget.md \
+    /usr/share/lubarchy/skills/quickshell-module.md \
+    /usr/share/lubarchy/skills/theme-builder.md \
+    /usr/share/lubarchy/skills/desktop-app.md \
+    /usr/share/lubarchy/skills/system-safe-ops.md \
+    /usr/share/lubarchy/templates/lubarchy-new.sh; do
+    [[ -f "$f" ]] || MISSING_ASSETS="$MISSING_ASSETS $f"
+done
+if [[ -z "$MISSING_ASSETS" ]]; then
+    emit "SHARE_ASSETS=OK"
+else
+    emit "SHARE_ASSETS=FAIL missing:$MISSING_ASSETS"
+    PASS=0
+fi
+
+if python3 /usr/share/lubarchy/schemas/validate.py --self-test >/dev/null 2>&1; then
+    emit "SCHEMAS_SELFTEST=OK"
+else
+    emit "SCHEMAS_SELFTEST=FAIL"
+    PASS=0
+fi
+
+# lubarchy-update --dry-run & official repo hygiene
+if UPD_OUT="$(lubarchy-update --dry-run 2>&1)" && echo "$UPD_OUT" | grep -q 'pacman -Syu'; then
+    emit "LUBARCHY_UPDATE_DRYRUN=OK"
+else
+    emit "LUBARCHY_UPDATE_DRYRUN=FAIL"
+    PASS=0
+fi
+
+REPOS="$(grep -E '^\[[^]]+\]' /etc/pacman.conf | grep -v '^\[options\]' | tr -d '[]' | tr '\n' ',' | sed 's/,$//')"
+NON_HTTPS="$(grep -E '^[[:space:]]*Server[[:space:]]*=' /etc/pacman.d/mirrorlist | grep -v 'https://' || true)"
+if [[ "$REPOS" == "core,extra,multilib" ]] && [[ -z "$NON_HTTPS" ]]; then
+    emit "PACMAN_REPOS=OK repos=$REPOS"
+else
+    emit "PACMAN_REPOS=FAIL repos=$REPOS non_https=$NON_HTTPS"
+    PASS=0
+fi
+
+# Theme switching test
 if lubarchy-theme-set tokyo-night >/dev/null 2>&1 \
    && [[ "$(lubarchy-theme-set --current)" == "tokyo-night" ]] \
    && [[ -f "$HOME/.config/lubarchy/themes/active/hyprland.lua" ]] \
@@ -62,6 +197,74 @@ if lubarchy-theme-set tokyo-night >/dev/null 2>&1 \
 else
     emit "THEME_SWITCH=FAIL"
     PASS=0
+fi
+
+# Btrfs + Snapper + lubarchy-limine-sync loopback rollback verification
+BTRFS_QA_OK=0
+BTRFS_QA_ERR=""
+QA_IMG="/tmp/btrfs-qa.img"
+QA_TOP="/tmp/btrfs-qa-top"
+QA_MNT="/tmp/btrfs-qa-mnt"
+QA_CONF="/tmp/qa-limine.conf"
+if sudo bash -c '
+    set -euo pipefail
+    QA_IMG="/tmp/btrfs-qa.img"
+    QA_TOP="/tmp/btrfs-qa-top"
+    QA_MNT="/tmp/btrfs-qa-mnt"
+    QA_CONF="/tmp/qa-limine.conf"
+    cleanup_qa() {
+        snapper -c qa-root delete-config >/dev/null 2>&1 || snapper --no-dbus -c qa-root delete-config >/dev/null 2>&1 || true
+        rm -f /etc/snapper/configs/qa-root "$QA_CONF" >/dev/null 2>&1 || true
+        umount "$QA_MNT" >/dev/null 2>&1 || true
+        umount "$QA_TOP" >/dev/null 2>&1 || true
+        rm -rf "$QA_MNT" "$QA_TOP" "$QA_IMG" >/dev/null 2>&1 || true
+    }
+    trap cleanup_qa EXIT
+    truncate -s 256M "$QA_IMG"
+    mkfs.btrfs -q "$QA_IMG"
+    mkdir -p "$QA_TOP" "$QA_MNT"
+    mount -o loop "$QA_IMG" "$QA_TOP"
+    btrfs subvolume create "$QA_TOP/@" >/dev/null
+    umount "$QA_TOP"
+    mount -o loop,subvol=@ "$QA_IMG" "$QA_MNT"
+    SNAP_FLAGS=""
+    if ! snapper -c qa-root create-config "$QA_MNT" >/dev/null 2>&1; then
+        SNAP_FLAGS="--no-dbus"
+        snapper --no-dbus -c qa-root create-config "$QA_MNT"
+    fi
+    PRE="$(snapper $SNAP_FLAGS -c qa-root create --type pre --print-number --description "qa-pre")"
+    echo "qa-marker" > "$QA_MNT/marker.txt"
+    POST="$(snapper $SNAP_FLAGS -c qa-root create --type post --pre-number "$PRE" --print-number --description "qa-post")"
+    cat > "$QA_CONF" <<LIM
+timeout: 3
+/Lubarchy OS
+    protocol: linux
+    kernel_path: boot():/vmlinuz-linux
+    cmdline: rootflags=subvol=@ rw quiet splash
+    module_path: boot():/initramfs-linux.img
+LIM
+    LUBARCHY_LIMINE_CONF="$QA_CONF" LUBARCHY_SNAPPER_CONFIG="qa-root" lubarchy-limine-sync
+    grep -qF "# BEGIN LUBARCHY SNAPSHOTS" "$QA_CONF"
+    grep -qE "//Snapshot #${PRE} " "$QA_CONF"
+    grep -qE "//Snapshot #${POST} " "$QA_CONF"
+    grep -qF "rootflags=subvol=@/.snapshots/${PRE}/snapshot" "$QA_CONF"
+' 2>/tmp/btrfs-qa-err.log; then
+    BTRFS_QA_OK=1
+else
+    BTRFS_QA_ERR="$(tr '\n' ' ' < /tmp/btrfs-qa-err.log 2>/dev/null || true)"
+fi
+if [[ "$BTRFS_QA_OK" -eq 1 ]]; then
+    emit "BTRFS_SNAPPER_LIMINE=OK"
+else
+    emit "BTRFS_SNAPPER_LIMINE=FAIL err=$BTRFS_QA_ERR"
+    PASS=0
+fi
+
+# Optional idle soak window for outbound network capture auditing
+if grep -qw 'lubarchy\.netaudit=1' /proc/cmdline; then
+    emit "NETAUDIT_SOAK=30s_START"
+    sleep 30
+    emit "NETAUDIT_SOAK=30s_DONE"
 fi
 
 if [[ "$PASS" -eq 1 ]]; then

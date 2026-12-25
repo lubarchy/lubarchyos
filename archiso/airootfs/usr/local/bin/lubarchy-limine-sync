@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONF="/boot/limine.conf"
+CONF="${LUBARCHY_LIMINE_CONF:-/boot/limine.conf}"
+SNAPPER_CONFIG="${LUBARCHY_SNAPPER_CONFIG:-root}"
 if [[ ! -f "$CONF" ]]; then
     exit 0
 fi
@@ -19,7 +20,7 @@ trap 'rm -f "$TMP_BLOCK"' EXIT
 {
     echo "$MARKER_BEGIN"
     echo "/Snapshots"
-    snapper -c root list --columns number,date,description 2>/dev/null | tail -n +3 | tail -n 6 | while IFS='|' read -r num date desc; do
+    snapper -c "$SNAPPER_CONFIG" list --columns number,date,description 2>/dev/null | tail -n +3 | tail -n 6 | while IFS='|' read -r num date desc; do
         num="$(echo "$num" | xargs)"
         date="$(echo "$date" | xargs)"
         desc="$(echo "$desc" | xargs)"
