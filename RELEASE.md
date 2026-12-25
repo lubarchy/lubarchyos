@@ -16,9 +16,10 @@ Because GitHub Releases caps individual assets at `2 GiB`, the `3.16 GiB` ISO is
 | Reassembled ISO | Value |
 |---|---|
 | ISO File | `lubarchy-2026.12.25-x86_64.iso` |
-| Size | `3,397,550,080` bytes (`3.16 GiB`, `1,658,960` sectors) |
+| Size | `3.2 GiB` (`1,661,744` sectors) |
 | SquashFS | `zstd` level 15, v4.0 (`2311.78 MiB`, `178,192` inodes) |
-| SHA-256 (local parity rebuild) | `b38804a4e0e34785c62e0205104e2b8a5dca5412813d8f3798380687513e55e6` |
+| SHA-256 (local installer rebuild) | `7895825d572cbd7b91fc0c65f0dea88561e8182eef02cbcee0e476153d9b2ac6` |
+| SHA-256 (prior parity rebuild) | `b38804a4e0e34785c62e0205104e2b8a5dca5412813d8f3798380687513e55e6` |
 | SHA-256 (initial `v0.1.0` split release) | `fe3e554fdb53b87b72af35e201c5b35a4c280de65b0e8e1f01ff62848ab2ac15` |
 
 Reassemble and verify all checksums before flashing:
@@ -49,6 +50,7 @@ The build script isolates pacman mirrors to official Arch Linux HTTPS repositori
 ## What Is Included in v0.1.0
 
 - **Base OS & Dual Kernels:** Official Arch Linux `[core]`, `[extra]`, `[multilib]` with `linux` (`7.3.10-arch1-1`) and `linux-lts` (`6.18.71-1-lts`) plus headers, firmware, and AMD/Intel microcode.
+- **Guided Installer & Live Welcome:** `lubarchy-welcome` presents Live Session vs Guided Install on boot (also launchable via `Install Lubarchy OS` in the app launcher). `lubarchy-install` supports explicit `YES <disk>` confirmation, optional/default LUKS2 encryption, Btrfs subvolumes (`@`, `@home`, `@snapshots`, `@log`, `@cache`), Snapper baseline snapshot, `limine` or `systemd-boot` installation, and `lubarchy-gpu-detect.sh` handoff. Verified end-to-end via full UEFI OVMF VM installs and cold boots of both installed configurations.
 - **Zero-Telemetry Network Defaults:** NetworkManager background connectivity checks disabled (`/etc/NetworkManager/conf.d/20-connectivity-none.conf`). Verified via QEMU/KVM packet capture (`50` packets over boot + desktop + 30s idle soak: `0` TCP SYNs, `0` HTTP/TLS connections, only `1.arch.pool.ntp.org` NTP sync and LAN discovery).
 - **Boot & Rollback:** UEFI `systemd-boot` dual-kernel live menu (normal + serial diagnostics for both `linux` and `linux-lts`), plus installed-target `Limine`, `Snapper`, `snap-pac`, and `lubarchy-limine-sync` (CSV-parsed, idempotent snapshot menu generator triggered by pacman hook `95-lubarchy-limine-sync.hook`).
 - **Desktop:** Hyprland `0.57.2` (native Lua configuration under `/usr/share/lubarchy/default/hypr/`), Quickshell shell (`/usr/share/lubarchy/shell/` with `manifest.json` plugins), `greetd`, Plymouth, and single-source-of-truth themes (`midnight`, `tokyo-night`, `nord`) via `lubarchy-theme-set`.
