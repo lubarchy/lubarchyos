@@ -18,7 +18,8 @@ Because GitHub Releases caps individual assets at `2 GiB`, the `3.16 GiB` ISO is
 | ISO File | `lubarchy-2026.12.25-x86_64.iso` |
 | Size | `3,397,550,080` bytes (`3.16 GiB`, `1,658,960` sectors) |
 | SquashFS | `zstd` level 15, v4.0 (`2311.78 MiB`, `178,192` inodes) |
-| SHA-256 | `fe3e554fdb53b87b72af35e201c5b35a4c280de65b0e8e1f01ff62848ab2ac15` |
+| SHA-256 (local parity rebuild) | `b38804a4e0e34785c62e0205104e2b8a5dca5412813d8f3798380687513e55e6` |
+| SHA-256 (initial `v0.1.0` split release) | `fe3e554fdb53b87b72af35e201c5b35a4c280de65b0e8e1f01ff62848ab2ac15` |
 
 Reassemble and verify all checksums before flashing:
 
