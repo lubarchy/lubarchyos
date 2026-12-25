@@ -3,6 +3,7 @@ set -euo pipefail
 
 CONF="${LUBARCHY_LIMINE_CONF:-/boot/limine.conf}"
 SNAPPER_CONFIG="${LUBARCHY_SNAPPER_CONFIG:-root}"
+
 if [[ ! -f "$CONF" ]]; then
     exit 0
 fi
@@ -14,36 +15,51 @@ fi
 MARKER_BEGIN="# BEGIN LUBARCHY SNAPSHOTS"
 MARKER_END="# END LUBARCHY SNAPSHOTS"
 
+TMP_CSV="$(mktemp)"
 TMP_BLOCK="$(mktemp)"
-trap 'rm -f "$TMP_BLOCK"' EXIT
+trap 'rm -f "$TMP_CSV" "$TMP_BLOCK"' EXIT
 
-{
-    echo "$MARKER_BEGIN"
-    echo "/Snapshots"
-    snapper -c "$SNAPPER_CONFIG" list --columns number,date,description 2>/dev/null | tail -n +3 | tail -n 6 | while IFS='|' read -r num date desc; do
-        num="$(echo "$num" | xargs)"
-        date="$(echo "$date" | xargs)"
-        desc="$(echo "$desc" | xargs)"
-        [[ "$num" =~ ^[0-9]+$ && "$num" != "0" ]] || continue
-        echo "  //Snapshot #${num} (${date}) - ${desc}"
-        echo "    protocol: linux"
-        echo "    kernel_path: boot():/vmlinuz-linux"
-        echo "    cmdline: rootflags=subvol=@/.snapshots/${num}/snapshot rw quiet splash"
-        echo "    module_path: boot():/initramfs-linux.img"
-    done
-    echo "$MARKER_END"
-} > "$TMP_BLOCK"
+if ! snapper --csvout -c "$SNAPPER_CONFIG" list --columns number,date,description > "$TMP_CSV" 2>/dev/null; then
+    snapper --no-dbus --csvout -c "$SNAPPER_CONFIG" list --columns number,date,description > "$TMP_CSV" 2>/dev/null || exit 0
+fi
 
-python3 - "$CONF" "$TMP_BLOCK" "$MARKER_BEGIN" "$MARKER_END" <<'PY'
+python3 - "$CONF" "$TMP_CSV" "$MARKER_BEGIN" "$MARKER_END" <<'PY'
+import csv
 import sys
-conf_path, block_path, begin, end = sys.argv[1:5]
-content = open(conf_path, encoding="utf-8").read()
-block = open(block_path, encoding="utf-8").read().strip()
+
+conf_path, csv_path, begin, end = sys.argv[1:5]
+
+entries = []
+with open(csv_path, encoding="utf-8", newline="") as fh:
+    reader = csv.DictReader(fh)
+    for row in reader:
+        num = (row.get("number") or "").strip()
+        date = (row.get("date") or "").strip()
+        desc = (row.get("description") or "").strip()
+        if not num.isdigit() or num == "0":
+            continue
+        entries.append((num, date, desc))
+
+lines = [begin, "/Snapshots"]
+for num, date, desc in entries[-6:]:
+    lines.append(f"  //Snapshot #{num} ({date}) - {desc}")
+    lines.append("    protocol: linux")
+    lines.append("    kernel_path: boot():/vmlinuz-linux")
+    lines.append(f"    cmdline: rootflags=subvol=@/.snapshots/{num}/snapshot rw quiet splash")
+    lines.append("    module_path: boot():/initramfs-linux.img")
+lines.append(end)
+block = "\n".join(lines)
+
+with open(conf_path, encoding="utf-8") as fh:
+    content = fh.read()
+
 if begin in content and end in content:
     pre = content.split(begin, 1)[0].rstrip()
     post = content.split(end, 1)[1].lstrip()
     out = pre + "\n\n" + block + ("\n\n" + post if post else "\n")
 else:
     out = content.rstrip() + "\n\n" + block + "\n"
-open(conf_path, "w", encoding="utf-8").write(out)
+
+with open(conf_path, "w", encoding="utf-8") as fh:
+    fh.write(out)
 PY
