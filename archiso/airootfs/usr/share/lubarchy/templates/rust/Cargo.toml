@@ -1,0 +1,8 @@
+[package]
+name = "__CARGO_NAME__"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Add lubarchy-sdk once Phase 3 publishes the crate or wire it via a local path:
+# lubarchy-sdk = { path = "../lubarchyos/sdks/rust" }

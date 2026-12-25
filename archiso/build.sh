@@ -57,6 +57,14 @@ EOF
 
 chmod +x "$PROFILE_DIR"/airootfs/usr/local/bin/* 2>/dev/null || true
 
+# Stage compiled lubarchy release binary into the ISO profile without committing it to git
+LUBARCHY_BIN="$REPO_ROOT/core/target/release/lubarchy"
+if [[ ! -x "$LUBARCHY_BIN" ]]; then
+    echo "[Lubarchy] Building core release binary..."
+    cargo build --release --manifest-path "$REPO_ROOT/core/Cargo.toml"
+fi
+install -m 0755 "$LUBARCHY_BIN" "$PROFILE_DIR/airootfs/usr/local/bin/lubarchy"
+
 echo "[Lubarchy] Building ISO with official Arch mirrors into $OUT_DIR"
 sudo mkarchiso -v -w "$WORK_DIR" -o "$OUT_DIR" "$PROFILE_DIR"
 

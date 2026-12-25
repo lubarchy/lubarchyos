@@ -1,0 +1,19 @@
+{
+  "name": "__PROJECT_NAME__",
+  "mode": "dark",
+  "colors": {
+    "background": "#0f172a",
+    "surface": "#1e293b",
+    "foreground": "#e2e8f0",
+    "muted": "#475569",
+    "selection": "#334155",
+    "accent": "#38bdf8",
+    "accent_alt": "#818cf8",
+    "red": "#f87171",
+    "green": "#4ade80",
+    "yellow": "#facc15",
+    "blue": "#38bdf8",
+    "magenta": "#c084fc",
+    "cyan": "#22d3ee"
+  }
+}

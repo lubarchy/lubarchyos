@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+for candidate in \
+    /usr/share/lubarchy/templates/lubarchy-new.sh \
+    "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." 2>/dev/null && pwd)/templates/lubarchy-new.sh"; do
+    if [[ -f "$candidate" ]]; then
+        exec bash "$candidate" "$@"
+    fi
+done
+
+echo "Error: could not locate lubarchy-new.sh" >&2
+exit 1
