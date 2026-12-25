@@ -3,4 +3,18 @@ name = "lubarchy-wm"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-description = "Hyprland IPC and Quickshell theme/widget manager for Lubarchy OS"
+description = "Hyprland Lua IPC and Quickshell plugin/theme manager for Lubarchy OS"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

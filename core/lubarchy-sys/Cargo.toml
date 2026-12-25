@@ -4,3 +4,13 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 description = "System package, snapshot, GPU, and systemd wrappers for Lubarchy OS"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
