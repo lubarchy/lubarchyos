@@ -3,20 +3,28 @@
 **Release Date:** 2026-12-25  
 **Target Architecture:** `x86_64` (BIOS syslinux & UEFI `systemd-boot` live medium; Limine + Btrfs/Snapper on installed target)
 
-## Release Artifact
+## Release Artifacts
 
-| Field | Value |
+Because GitHub Releases caps individual assets at `2 GiB`, the `3.16 GiB` ISO is published as two split parts alongside `SHA256SUMS`:
+
+| Asset | Size | SHA-256 |
+|---|---|---|
+| `lubarchy-2026.12.25-x86_64.iso.part00` | `1,887,436,800` bytes (`1.76 GiB`) | `f57bfe6c66d617f3c33c2071588689074839be02caf5df48ecb487609a329420` |
+| `lubarchy-2026.12.25-x86_64.iso.part01` | `1,510,113,280` bytes (`1.41 GiB`) | `be0869f21eb6f5a90c2dbbf64a782f570e3baf6f5cb023ba648017240477d884` |
+| `SHA256SUMS` | — | Checksums for both parts and the reassembled ISO |
+
+| Reassembled ISO | Value |
 |---|---|
-| ISO File | `out/lubarchy-2026.12.25-x86_64.iso` |
-| Size | `3.2 GiB` (`1,658,960` sectors) |
+| ISO File | `lubarchy-2026.12.25-x86_64.iso` |
+| Size | `3,397,550,080` bytes (`3.16 GiB`, `1,658,960` sectors) |
 | SquashFS | `zstd` level 15, v4.0 (`2311.78 MiB`, `178,192` inodes) |
 | SHA-256 | `fe3e554fdb53b87b72af35e201c5b35a4c280de65b0e8e1f01ff62848ab2ac15` |
-| Checksum File | `out/SHA256SUMS` |
 
-Verify the image before flashing:
+Reassemble and verify all checksums before flashing:
 
 ```bash
-cd out && sha256sum -c SHA256SUMS
+cat lubarchy-2026.12.25-x86_64.iso.part* > lubarchy-2026.12.25-x86_64.iso
+sha256sum -c SHA256SUMS
 ```
 
 ## Flashing to USB
