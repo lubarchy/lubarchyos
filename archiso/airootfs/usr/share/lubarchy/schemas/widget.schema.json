@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lubarchy.local/schemas/widget.schema.json",
+  "title": "Lubarchy OS Quickshell Plugin Manifest",
+  "description": "Manifest descriptor stored at <widget-dir>/manifest.json for Quickshell plugins and user widgets.",
+  "type": "object",
+  "required": ["id", "name", "version", "kind", "enabled"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
+      "description": "Stable plugin identifier (e.g. lubarchy.clock or user.net-speed)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["bar-widget", "panel", "service", "launcher", "overlay"]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "entry": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9._-]+\\.qml$",
+      "description": "Optional QML entrypoint filename inside the widget directory."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 240
+    },
+    "position": {
+      "type": "string",
+      "enum": ["left", "center", "right", "tray"]
+    },
+    "permissions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

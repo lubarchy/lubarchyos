@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lubarchy.local/schemas/theme.schema.json",
+  "title": "Lubarchy OS Theme Definition",
+  "description": "Single-source-of-truth palette definition driving Hyprland Lua, Quickshell, Ghostty, Fuzzel, Mako, and GTK.",
+  "type": "object",
+  "required": ["name", "mode", "colors"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "not": { "const": "active" },
+      "description": "Unique theme identifier (cannot be 'active')."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["dark", "light"],
+      "description": "Color polarity used for desktop and GTK color-scheme sync."
+    },
+    "colors": {
+      "type": "object",
+      "required": ["background", "surface", "foreground", "muted", "accent"],
+      "additionalProperties": false,
+      "properties": {
+        "background": { "$ref": "#/$defs/hexColor" },
+        "surface": { "$ref": "#/$defs/hexColor" },
+        "foreground": { "$ref": "#/$defs/hexColor" },
+        "muted": { "$ref": "#/$defs/hexColor" },
+        "selection": { "$ref": "#/$defs/hexColor" },
+        "accent": { "$ref": "#/$defs/hexColor" },
+        "accent_alt": { "$ref": "#/$defs/hexColor" },
+        "red": { "$ref": "#/$defs/hexColor" },
+        "green": { "$ref": "#/$defs/hexColor" },
+        "yellow": { "$ref": "#/$defs/hexColor" },
+        "blue": { "$ref": "#/$defs/hexColor" },
+        "magenta": { "$ref": "#/$defs/hexColor" },
+        "cyan": { "$ref": "#/$defs/hexColor" }
+      }
+    }
+  },
+  "$defs": {
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    }
+  }
+}
