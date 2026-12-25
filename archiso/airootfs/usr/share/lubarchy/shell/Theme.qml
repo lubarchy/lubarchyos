@@ -16,7 +16,7 @@ QtObject {
     property string fontFamily: "JetBrainsMono Nerd Font"
     property int baseFontSize: 12
     property int barHeight: 26
-    property int cornerRadius: 0
+    property int cornerRadius: 6
 
     readonly property string themeFilePath: Quickshell.env("HOME") + "/.config/lubarchy/themes/active/theme.json"
     readonly property string shellConfigPath: Quickshell.env("HOME") + "/.config/lubarchy/shell.json"

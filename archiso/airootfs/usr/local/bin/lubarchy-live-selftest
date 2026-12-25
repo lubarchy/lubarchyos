@@ -39,10 +39,10 @@ if command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1; then
         PASS=0
     fi
     ROUNDING="$(hyprctl -j getoption decoration:rounding 2>/dev/null | jq -r '.int // empty' || echo missing)"
-    GAPS_IN="$(hyprctl -j getoption general:gaps_in 2>/dev/null | jq -r '.custom // .int // empty' | awk '{print $1}' || echo missing)"
-    GAPS_OUT="$(hyprctl -j getoption general:gaps_out 2>/dev/null | jq -r '.custom // .int // empty' | awk '{print $1}' || echo missing)"
+    GAPS_IN="$(hyprctl -j getoption general:gaps_in 2>/dev/null | jq -r '.css // .custom // .int // empty' | awk '{print $1}' || echo missing)"
+    GAPS_OUT="$(hyprctl -j getoption general:gaps_out 2>/dev/null | jq -r '.css // .custom // .int // empty' | awk '{print $1}' || echo missing)"
     emit "HYPR_STYLE=rounding:$ROUNDING gaps_in:$GAPS_IN gaps_out:$GAPS_OUT"
-    if [[ "$ROUNDING" != "0" ]] || [[ "$GAPS_IN" != "5" ]] || [[ "$GAPS_OUT" != "10" ]]; then
+    if [[ "$ROUNDING" != "6" ]] || [[ "$GAPS_IN" != "5" ]] || [[ "$GAPS_OUT" != "10" ]]; then
         emit "HYPR_STYLE_CHECK=FAIL"
         PASS=0
     else

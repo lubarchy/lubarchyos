@@ -39,6 +39,7 @@ PanelWindow {
     FileView {
         path: bar.home + "/.local/state/lubarchy/toggles/bar-off"
         watchChanges: true
+        printErrors: false
         onLoaded: bar.barHidden = true
         onLoadFailed: bar.barHidden = false
         onFileChanged: reload()
