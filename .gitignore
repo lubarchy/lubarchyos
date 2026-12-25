@@ -19,3 +19,5 @@ LUBARCHY_MASTER_SPEC.md
 # Build & dependency outputs
 target/
 node_modules/
+__pycache__/
+*.pyc
