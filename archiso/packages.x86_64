@@ -11,6 +11,9 @@ dosfstools
 gptfdisk
 parted
 arch-install-scripts
+cryptsetup
+rsync
+gum
 pv
 sudo
 openssh

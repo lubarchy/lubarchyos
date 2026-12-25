@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Only meaningful on the live ISO unless invoked directly.
+clear 2>/dev/null || true
+
+print_banner() {
+    if command -v gum >/dev/null 2>&1 && [[ -t 1 ]]; then
+        gum style \
+            --border double \
+            --border-foreground "#7aa2f7" \
+            --foreground "#c0caf5" \
+            --padding "1 3" \
+            --margin "1 2" \
+            "Lubarchy OS v0.1.0" \
+            "" \
+            "Dual-kernel Arch Linux · Hyprland Lua · Quickshell" \
+            "Btrfs + Snapper rollback · Zero-telemetry defaults"
+    else
+        cat <<'EOF'
+======================================================
+  Lubarchy OS v0.1.0
+  Dual-kernel Arch Linux | Hyprland Lua | Quickshell
+  Btrfs + Snapper rollback | Zero-telemetry defaults
+======================================================
+
+EOF
+    fi
+}
+
+print_banner
+
+CHOICE=""
+if command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; then
+    CHOICE="$(gum choose \
+        --header "Choose how to continue:" \
+        --cursor.foreground "#7aa2f7" \
+        --selected.foreground "#7aa2f7" \
+        "Live Session (no disk writes)" \
+        "Guided Install (lubarchy-install)" || true)"
+else
+    echo "Choose how to continue:"
+    echo "  1) Live Session (no disk writes)"
+    echo "  2) Guided Install (lubarchy-install)"
+    read -r -p "Selection [1]: " ans || true
+    case "${ans:-1}" in
+        2) CHOICE="Guided Install (lubarchy-install)" ;;
+        *) CHOICE="Live Session (no disk writes)" ;;
+    esac
+fi
+
+if [[ "$CHOICE" == "Guided Install (lubarchy-install)" ]]; then
+    exec sudo /usr/local/bin/lubarchy-install
+fi
+
+echo "[Lubarchy] Starting Live Session (no disk writes). Launch 'Install Lubarchy OS' anytime from the app launcher."
+sleep 1
+exit 0

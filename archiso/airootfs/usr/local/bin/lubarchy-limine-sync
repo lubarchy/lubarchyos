@@ -3,6 +3,7 @@ set -euo pipefail
 
 CONF="${LUBARCHY_LIMINE_CONF:-/boot/limine.conf}"
 SNAPPER_CONFIG="${LUBARCHY_SNAPPER_CONFIG:-root}"
+ROOT_CMDLINE_FILE="${LUBARCHY_ROOT_CMDLINE_FILE:-/etc/lubarchy/root-cmdline}"
 
 if [[ ! -f "$CONF" ]]; then
     exit 0
@@ -12,22 +13,27 @@ if ! command -v snapper >/dev/null 2>&1; then
     exit 0
 fi
 
+BASE_CMDLINE=""
+if [[ -f "$ROOT_CMDLINE_FILE" ]]; then
+    BASE_CMDLINE="$(tr '\n' ' ' < "$ROOT_CMDLINE_FILE" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+fi
+
 MARKER_BEGIN="# BEGIN LUBARCHY SNAPSHOTS"
 MARKER_END="# END LUBARCHY SNAPSHOTS"
 
 TMP_CSV="$(mktemp)"
-TMP_BLOCK="$(mktemp)"
-trap 'rm -f "$TMP_CSV" "$TMP_BLOCK"' EXIT
+trap 'rm -f "$TMP_CSV"' EXIT
 
 if ! snapper --csvout -c "$SNAPPER_CONFIG" list --columns number,date,description > "$TMP_CSV" 2>/dev/null; then
     snapper --no-dbus --csvout -c "$SNAPPER_CONFIG" list --columns number,date,description > "$TMP_CSV" 2>/dev/null || exit 0
 fi
 
-python3 - "$CONF" "$TMP_CSV" "$MARKER_BEGIN" "$MARKER_END" <<'PY'
+python3 - "$CONF" "$TMP_CSV" "$MARKER_BEGIN" "$MARKER_END" "$BASE_CMDLINE" <<'PY'
 import csv
 import sys
 
-conf_path, csv_path, begin, end = sys.argv[1:5]
+conf_path, csv_path, begin, end, base_cmdline = sys.argv[1:6]
+base_cmdline = base_cmdline.strip()
 
 entries = []
 with open(csv_path, encoding="utf-8", newline="") as fh:
@@ -42,10 +48,11 @@ with open(csv_path, encoding="utf-8", newline="") as fh:
 
 lines = [begin, "/Snapshots"]
 for num, date, desc in entries[-6:]:
+    prefix = f"{base_cmdline} " if base_cmdline else ""
     lines.append(f"  //Snapshot #{num} ({date}) - {desc}")
     lines.append("    protocol: linux")
     lines.append("    kernel_path: boot():/vmlinuz-linux")
-    lines.append(f"    cmdline: rootflags=subvol=@/.snapshots/{num}/snapshot rw quiet splash")
+    lines.append(f"    cmdline: {prefix}rootflags=subvol=@/.snapshots/{num}/snapshot rw quiet splash")
     lines.append("    module_path: boot():/initramfs-linux.img")
 lines.append(end)
 block = "\n".join(lines)

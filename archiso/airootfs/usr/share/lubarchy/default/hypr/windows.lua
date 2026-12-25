@@ -22,6 +22,7 @@ L.window(
 )
 
 -- Floating utility windows.
+L.window("org.lubarchy.welcome", { float = true, center = true, size = "880 600" })
 L.window("org.gnome.Calculator", { float = true })
 L.window("satty", { float = true })
 L.window("imv", { float = true })

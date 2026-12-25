@@ -1,7 +1,106 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# Runs only when kernel cmdline contains lubarchy.selftest=1
+# Runs only when kernel cmdline contains lubarchy.selftest=1 or lubarchy.installtest=1
+if grep -qw 'lubarchy\.installtest=1' /proc/cmdline; then
+    LOG="/dev/ttyS0"
+    emit() {
+        echo "$*" >> /tmp/lubarchy-installtest.log
+        if [[ -e "$LOG" ]]; then
+            echo "$*" | sudo tee -a "$LOG" >/dev/null 2>&1 || true
+        fi
+    }
+    sleep 3
+    MODE="luks-limine"
+    for tok in $(cat /proc/cmdline); do
+        case "$tok" in
+            lubarchy.installmode=*) MODE="${tok#lubarchy.installmode=}" ;;
+        esac
+    done
+    emit "=== LUBARCHY_INSTALLTEST_START mode=$MODE ==="
+    PASS=1
+    case "$MODE" in
+        luks-limine)
+            ARGS=(--unattended --disk /dev/vda --yes --luks --luks-passphrase "TestPass123!" --bootloader limine --hostname lubarchy-vm --username tester --password "TestPass123!" --timezone UTC --no-reboot)
+            ;;
+        plain-sdboot)
+            ARGS=(--unattended --disk /dev/vda --yes --no-luks --bootloader systemd-boot --hostname lubarchy-vm --username tester --password "TestPass123!" --timezone UTC --no-reboot)
+            ;;
+        *)
+            emit "INSTALLTEST_ERROR=unknown_mode:$MODE"
+            PASS=0
+            ARGS=()
+            ;;
+    esac
+    if [[ "$PASS" -eq 1 ]]; then
+        if sudo /usr/local/bin/lubarchy-install "${ARGS[@]}" > /tmp/install-run.log 2>&1; then
+            emit "INSTALL_RUN=OK"
+        else
+            emit "INSTALL_RUN=FAIL $(tail -n 15 /tmp/install-run.log | tr '\n' '|')"
+            PASS=0
+        fi
+    fi
+    if [[ "$PASS" -eq 1 ]]; then
+        BDEV="/dev/vda2"
+        if [[ "$MODE" == "luks-limine" ]]; then
+            if sudo cryptsetup isLuks /dev/vda2; then
+                emit "LUKS2=OK"
+                printf 'TestPass123!' | sudo cryptsetup open --key-file=- /dev/vda2 verify_crypt
+                BDEV="/dev/mapper/verify_crypt"
+            else
+                emit "LUKS2=FAIL"
+                PASS=0
+            fi
+        fi
+        sudo mkdir -p /tmp/verify-top /tmp/verify-esp
+        sudo mount "$BDEV" /tmp/verify-top
+        SUBVOLS="$(sudo btrfs subvolume list /tmp/verify-top | awk '{print $NF}' | sort | tr '\n' ',')"
+        emit "SUBVOLS=$SUBVOLS"
+        for sv in @ @home @snapshots @log @cache; do
+            echo "$SUBVOLS" | grep -qE "(^|,)${sv}(,|$)" || { emit "MISSING_SUBVOL=$sv"; PASS=0; }
+        done
+        sudo test ! -e /tmp/verify-top/@/etc/lubarchy-live-mode && emit "LIVE_SENTINEL_REMOVED=OK" || { emit "LIVE_SENTINEL_REMOVED=FAIL"; PASS=0; }
+        sudo test -f /tmp/verify-top/@/etc/environment.d/lubarchy-gpu.conf && emit "GPU_HANDOFF=OK" || { emit "GPU_HANDOFF=FAIL"; PASS=0; }
+        sudo test -f /tmp/verify-top/@/etc/snapper/configs/root && emit "SNAPPER_CFG=OK" || { emit "SNAPPER_CFG=FAIL"; PASS=0; }
+        sudo mount /dev/vda1 /tmp/verify-esp
+        if [[ "$MODE" == "luks-limine" ]]; then
+            if sudo test -f /tmp/verify-esp/EFI/BOOT/BOOTX64.EFI \
+               && sudo test -f /tmp/verify-esp/limine.conf \
+               && sudo grep -qF 'rd.luks.name=' /tmp/verify-esp/limine.conf \
+               && sudo grep -qF '//Snapshot #' /tmp/verify-esp/limine.conf \
+               && sudo test -f /tmp/verify-esp/initramfs-linux.img \
+               && sudo test -f /tmp/verify-esp/initramfs-linux-lts.img; then
+                emit "BOOTLOADER_LIMINE=OK"
+            else
+                emit "BOOTLOADER_LIMINE=FAIL"
+                PASS=0
+            fi
+        else
+            if sudo test -f /tmp/verify-esp/EFI/systemd/systemd-bootx64.efi \
+               && sudo test -f /tmp/verify-esp/loader/entries/lubarchy-linux.conf \
+               && sudo test -f /tmp/verify-esp/loader/entries/lubarchy-linux-lts.conf \
+               && sudo test -f /tmp/verify-esp/initramfs-linux.img \
+               && sudo test -f /tmp/verify-esp/initramfs-linux-lts.img; then
+                emit "BOOTLOADER_SDBOOT=OK"
+            else
+                emit "BOOTLOADER_SDBOOT=FAIL"
+                PASS=0
+            fi
+        fi
+        sudo umount /tmp/verify-esp || true
+        sudo umount /tmp/verify-top || true
+        [[ "$MODE" == "luks-limine" ]] && sudo cryptsetup close verify_crypt || true
+    fi
+    if [[ "$PASS" -eq 1 ]]; then
+        emit "=== LUBARCHY_INSTALLTEST_PASS ==="
+    else
+        emit "=== LUBARCHY_INSTALLTEST_FAIL ==="
+    fi
+    sync
+    sudo poweroff -f || true
+    exit 0
+fi
+
 if ! grep -qw 'lubarchy\.selftest=1' /proc/cmdline; then
     exit 0
 fi
@@ -78,10 +177,10 @@ else
 fi
 
 MISSING_BINS=""
-for bin in lubarchy lubarchy-new hexstrike rea lubarchy-update lubarchy-limine-sync lubarchy-gpu-detect.sh lubarchy-theme-set; do
+for bin in lubarchy lubarchy-new lubarchy-install lubarchy-welcome hexstrike rea lubarchy-update lubarchy-limine-sync lubarchy-gpu-detect.sh lubarchy-theme-set; do
     command -v "$bin" >/dev/null 2>&1 || MISSING_BINS="$MISSING_BINS $bin"
 done
-if [[ -z "$MISSING_BINS" ]]; then
+if [[ -z "$MISSING_BINS" ]] && [[ -f /etc/lubarchy-live-mode ]] && [[ -f /usr/share/applications/lubarchy-install.desktop ]]; then
     emit "EXTRA_BINS=OK"
 else
     emit "EXTRA_BINS=FAIL missing:$MISSING_BINS"

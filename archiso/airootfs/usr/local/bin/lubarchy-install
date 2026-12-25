@@ -1,0 +1,607 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Lubarchy OS Guided Installer
+# Supports interactive TUI (gum / plain fallback) and --unattended mode.
+
+UNATTENDED=0
+TARGET_DISK=""
+CONFIRMED=0
+USE_LUKS=1
+LUKS_PASS="${LUBARCHY_LUKS_PASSPHRASE:-}"
+BOOTLOADER="limine"
+HOSTNAME_VAL="lubarchy"
+USERNAME_VAL="user"
+USER_PASS="${LUBARCHY_USER_PASSWORD:-}"
+TIMEZONE_VAL="UTC"
+GPU_ONLINE=0
+NO_REBOOT=0
+
+usage() {
+    cat <<'EOF'
+Usage: lubarchy-install [options]
+
+Options:
+  --unattended                 Run non-interactively (requires --disk and --yes)
+  --disk <path>                Target whole disk (e.g. /dev/nvme0n1, /dev/vda)
+  --yes                        Confirm wiping target disk (for --unattended)
+  --luks                       Enable LUKS2 full-disk encryption (default)
+  --no-luks                    Install unencrypted Btrfs root
+  --luks-passphrase <pass>     LUKS2 passphrase (prefer env LUBARCHY_LUKS_PASSPHRASE)
+  --bootloader <limine|systemd-boot>
+                               Bootloader to install (default: limine)
+  --hostname <name>            System hostname (default: lubarchy)
+  --username <name>            Primary user account (default: user)
+  --password <pass>            User & root password (prefer env LUBARCHY_USER_PASSWORD)
+  --timezone <tz>              Timezone under /usr/share/zoneinfo (default: UTC)
+  --gpu-online                 Run full online lubarchy-gpu-detect.sh (installs GPU drivers)
+  --no-reboot                  Do not prompt to reboot on completion
+  -h, --help                   Show this help message
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --unattended) UNATTENDED=1; shift ;;
+        --disk) TARGET_DISK="${2:-}"; shift 2 ;;
+        --yes) CONFIRMED=1; shift ;;
+        --luks) USE_LUKS=1; shift ;;
+        --no-luks) USE_LUKS=0; shift ;;
+        --luks-passphrase) LUKS_PASS="${2:-}"; shift 2 ;;
+        --bootloader) BOOTLOADER="${2:-}"; shift 2 ;;
+        --hostname) HOSTNAME_VAL="${2:-}"; shift 2 ;;
+        --username) USERNAME_VAL="${2:-}"; shift 2 ;;
+        --password) USER_PASS="${2:-}"; shift 2 ;;
+        --timezone) TIMEZONE_VAL="${2:-}"; shift 2 ;;
+        --gpu-online) GPU_ONLINE=1; shift ;;
+        --no-reboot) NO_REBOOT=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+    esac
+done
+
+log() {
+    echo "[Lubarchy Install] $*"
+}
+
+die() {
+    echo "[Lubarchy Install] ERROR: $*" >&2
+    exit 1
+}
+
+if [[ "$EUID" -ne 0 ]]; then
+    if command -v sudo >/dev/null 2>&1; then
+        exec sudo \
+            LUBARCHY_LUKS_PASSPHRASE="$LUKS_PASS" \
+            LUBARCHY_USER_PASSWORD="$USER_PASS" \
+            "$0" "$@"
+    fi
+    die "Must run as root."
+fi
+
+if [[ ! -d /sys/firmware/efi ]]; then
+    die "UEFI firmware not detected (/sys/firmware/efi missing). Boot the ISO in UEFI mode."
+fi
+
+if [[ ! -d /run/archiso/airootfs ]]; then
+    die "Live system root (/run/archiso/airootfs) not found. Run lubarchy-install from the Lubarchy OS live ISO."
+fi
+
+case "$BOOTLOADER" in
+    limine|systemd-boot) ;;
+    *) die "Unsupported bootloader '$BOOTLOADER'. Use 'limine' or 'systemd-boot'." ;;
+esac
+
+HAVE_GUM=0
+if [[ "$UNATTENDED" -eq 0 ]] && command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; then
+    HAVE_GUM=1
+fi
+
+header() {
+    if [[ "$HAVE_GUM" -eq 1 ]]; then
+        gum style \
+            --border double \
+            --border-foreground "#7aa2f7" \
+            --foreground "#c0caf5" \
+            --padding "0 2" \
+            "Lubarchy OS Guided Installer" \
+            "UEFI · Btrfs (@/@home/@snapshots/@log/@cache) · Snapper"
+    else
+        echo "======================================================"
+        echo "  Lubarchy OS Guided Installer"
+        echo "  UEFI | Btrfs (@/@home/@snapshots/@log/@cache) | Snapper"
+        echo "======================================================"
+    fi
+}
+
+prompt_input() {
+    local prompt="$1"
+    local default_val="${2:-}"
+    local secret="${3:-0}"
+    local out=""
+    if [[ "$HAVE_GUM" -eq 1 ]]; then
+        if [[ "$secret" -eq 1 ]]; then
+            out="$(gum input --password --prompt "${prompt}: " --placeholder "enter value")"
+        else
+            out="$(gum input --prompt "${prompt}: " --value "$default_val")"
+        fi
+    else
+        if [[ "$secret" -eq 1 ]]; then
+            read -r -s -p "${prompt}: " out
+            echo ""
+        else
+            read -r -p "${prompt} [${default_val}]: " out
+            out="${out:-$default_val}"
+        fi
+    fi
+    printf '%s' "$out"
+}
+
+part_path() {
+    local disk="$1"
+    local num="$2"
+    if [[ "$disk" =~ (nvme|mmcblk|loop) ]]; then
+        printf '%sp%s' "$disk" "$num"
+    else
+        printf '%s%s' "$disk" "$num"
+    fi
+}
+
+get_live_disk() {
+    local src=""
+    local pk=""
+    src="$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)"
+    if [[ -n "$src" && -b "$src" ]]; then
+        pk="$(lsblk -no PKNAME "$src" 2>/dev/null | head -n1 || true)"
+        if [[ -n "$pk" ]]; then
+            echo "/dev/$pk"
+        else
+            echo "$src"
+        fi
+    fi
+}
+
+list_candidate_disks() {
+    local live_disk
+    live_disk="$(get_live_disk)"
+    lsblk -dpno NAME,SIZE,MODEL,TRAN,TYPE | awk '$NF=="disk"{print $0}' | while read -r line; do
+        local name
+        name="$(awk '{print $1}' <<<"$line")"
+        [[ "$name" == /dev/loop* || "$name" == /dev/zram* ]] && continue
+        [[ -n "$live_disk" && "$name" == "$live_disk" ]] && continue
+        echo "$line"
+    done
+}
+
+header
+
+# 1. Disk Selection
+if [[ "$UNATTENDED" -eq 0 ]]; then
+    mapfile -t CANDIDATES < <(list_candidate_disks)
+    if [[ "${#CANDIDATES[@]}" -eq 0 ]]; then
+        die "No eligible target disks found."
+    fi
+
+    if [[ -z "$TARGET_DISK" ]]; then
+        if [[ "$HAVE_GUM" -eq 1 ]]; then
+            SEL="$(printf '%s\n' "${CANDIDATES[@]}" | gum choose --header "Select target disk (ALL DATA ON SELECTED DISK WILL BE ERASED):" --cursor.foreground "#7aa2f7")"
+        else
+            echo "Available target disks:"
+            for i in "${!CANDIDATES[@]}"; do
+                echo "  $((i + 1))) ${CANDIDATES[$i]}"
+            done
+            read -r -p "Select disk number: " idx
+            [[ "$idx" =~ ^[0-9]+$ ]] && (( idx >= 1 && idx <= ${#CANDIDATES[@]} )) || die "Invalid disk selection."
+            SEL="${CANDIDATES[$((idx - 1))]}"
+        fi
+        TARGET_DISK="$(awk '{print $1}' <<<"$SEL")"
+    fi
+
+    # Encryption choice
+    if [[ "$HAVE_GUM" -eq 1 ]]; then
+        ENC_CHOICE="$(gum choose --header "Disk encryption (LUKS2):" --cursor.foreground "#7aa2f7" "Enable LUKS2 encryption (Recommended)" "Unencrypted Btrfs")"
+    else
+        echo "Disk encryption:"
+        echo "  1) Enable LUKS2 encryption (Recommended)"
+        echo "  2) Unencrypted Btrfs"
+        read -r -p "Selection [1]: " eans
+        case "${eans:-1}" in
+            2) ENC_CHOICE="Unencrypted Btrfs" ;;
+            *) ENC_CHOICE="Enable LUKS2 encryption (Recommended)" ;;
+        esac
+    fi
+    if [[ "$ENC_CHOICE" == "Unencrypted Btrfs" ]]; then
+        USE_LUKS=0
+    else
+        USE_LUKS=1
+        if [[ -z "$LUKS_PASS" ]]; then
+            p1="$(prompt_input "LUKS2 passphrase" "" 1)"
+            p2="$(prompt_input "Confirm LUKS2 passphrase" "" 1)"
+            [[ -n "$p1" ]] || die "LUKS2 passphrase cannot be empty."
+            [[ "$p1" == "$p2" ]] || die "LUKS2 passphrases do not match."
+            LUKS_PASS="$p1"
+        fi
+    fi
+
+    # Bootloader choice
+    if [[ "$HAVE_GUM" -eq 1 ]]; then
+        BOOTLOADER="$(gum choose --header "Bootloader:" --cursor.foreground "#7aa2f7" "limine" "systemd-boot")"
+    else
+        echo "Bootloader:"
+        echo "  1) limine (Snapshot rollback menu integrated)"
+        echo "  2) systemd-boot"
+        read -r -p "Selection [1]: " bans
+        case "${bans:-1}" in
+            2) BOOTLOADER="systemd-boot" ;;
+            *) BOOTLOADER="limine" ;;
+        esac
+    fi
+
+    # Identity & timezone
+    HOSTNAME_VAL="$(prompt_input "Hostname" "$HOSTNAME_VAL" 0)"
+    USERNAME_VAL="$(prompt_input "Username" "$USERNAME_VAL" 0)"
+    if [[ -z "$USER_PASS" ]]; then
+        u1="$(prompt_input "Password for $USERNAME_VAL (and root)" "" 1)"
+        u2="$(prompt_input "Confirm password" "" 1)"
+        [[ -n "$u1" ]] || die "Password cannot be empty."
+        [[ "$u1" == "$u2" ]] || die "Passwords do not match."
+        USER_PASS="$u1"
+    fi
+    TIMEZONE_VAL="$(prompt_input "Timezone" "$TIMEZONE_VAL" 0)"
+
+    # Optional online GPU driver install
+    if [[ "$HAVE_GUM" -eq 1 ]]; then
+        if gum confirm --default=false "Install GPU drivers online now (requires internet)? No = offline env handoff"; then
+            GPU_ONLINE=1
+        fi
+    else
+        read -r -p "Install GPU drivers online now? [y/N]: " gans
+        [[ "$gans" =~ ^[Yy]$ ]] && GPU_ONLINE=1
+    fi
+
+    echo ""
+    echo "=== Install Plan Summary ==="
+    echo "  Target disk : $TARGET_DISK  (ALL DATA WILL BE ERASED)"
+    echo "  Encryption  : $([[ "$USE_LUKS" -eq 1 ]] && echo "LUKS2 (cryptroot)" || echo "Disabled")"
+    echo "  Filesystem  : Btrfs (@, @home, @snapshots, @log, @cache)"
+    echo "  Snapshots   : Snapper (root config + baseline snapshot)"
+    echo "  Bootloader  : $BOOTLOADER"
+    echo "  Hostname    : $HOSTNAME_VAL"
+    echo "  Username    : $USERNAME_VAL"
+    echo "  Timezone    : $TIMEZONE_VAL"
+    echo "  GPU handoff : $([[ "$GPU_ONLINE" -eq 1 ]] && echo "full online" || echo "offline --env-only")"
+    echo ""
+    read -r -p "Type exactly 'YES ${TARGET_DISK}' to proceed: " CONFIRM_STR
+    [[ "$CONFIRM_STR" == "YES ${TARGET_DISK}" ]] || die "Aborted by user."
+else
+    [[ -n "$TARGET_DISK" ]] || die "--disk is required in --unattended mode."
+    [[ "$CONFIRMED" -eq 1 ]] || die "--yes is required in --unattended mode."
+    if [[ "$USE_LUKS" -eq 1 && -z "$LUKS_PASS" ]]; then
+        die "LUKS2 passphrase required (--luks-passphrase or LUBARCHY_LUKS_PASSPHRASE)."
+    fi
+    [[ -n "$USER_PASS" ]] || die "User password required (--password or LUBARCHY_USER_PASSWORD)."
+fi
+
+# Validate inputs
+[[ -b "$TARGET_DISK" ]] || die "Target disk '$TARGET_DISK' is not a block device."
+LIVE_DISK="$(get_live_disk)"
+if [[ -n "$LIVE_DISK" && "$TARGET_DISK" == "$LIVE_DISK" ]]; then
+    die "Refusing to erase live boot medium ($LIVE_DISK)."
+fi
+[[ "$USERNAME_VAL" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid username '$USERNAME_VAL'."
+[[ "$HOSTNAME_VAL" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]] || die "Invalid hostname '$HOSTNAME_VAL'."
+[[ -f "/usr/share/zoneinfo/$TIMEZONE_VAL" ]] || TIMEZONE_VAL="UTC"
+
+EFI_PART="$(part_path "$TARGET_DISK" 1)"
+ROOT_PART="$(part_path "$TARGET_DISK" 2)"
+BTRFS_DEV="$ROOT_PART"
+LUKS_UUID=""
+
+cleanup_mounts() {
+    local rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+        log "Cleaning up mounts after failure (rc=$rc)..."
+    fi
+    sync || true
+    umount -R /mnt >/dev/null 2>&1 || true
+    umount /tmp/lubarchy-btrfs-top >/dev/null 2>&1 || true
+    rm -rf /tmp/lubarchy-btrfs-top >/dev/null 2>&1 || true
+    if [[ -e /dev/mapper/cryptroot ]]; then
+        cryptsetup close cryptroot >/dev/null 2>&1 || true
+    fi
+    exit "$rc"
+}
+trap cleanup_mounts EXIT
+
+# 2. Partitioning
+log "Unmounting any active partitions on $TARGET_DISK..."
+umount "${TARGET_DISK}"?* >/dev/null 2>&1 || true
+if [[ -e /dev/mapper/cryptroot ]]; then
+    cryptsetup close cryptroot >/dev/null 2>&1 || true
+fi
+
+log "Creating GPT partition table on $TARGET_DISK..."
+sgdisk --zap-all "$TARGET_DISK" >/dev/null
+sgdisk -n 1:0:+2048M -t 1:ef00 -c 1:LUBARCHY_EFI "$TARGET_DISK" >/dev/null
+sgdisk -n 2:0:0 -t 2:8300 -c 2:LUBARCHY_ROOT "$TARGET_DISK" >/dev/null
+partprobe "$TARGET_DISK" >/dev/null 2>&1 || true
+udevadm settle
+sleep 1
+
+[[ -b "$EFI_PART" && -b "$ROOT_PART" ]] || die "Expected partitions $EFI_PART and $ROOT_PART did not appear."
+
+log "Formatting EFI System Partition ($EFI_PART)..."
+mkfs.fat -F32 -n LUBARCHY_EFI "$EFI_PART" >/dev/null
+
+# 3. Optional/Default LUKS2
+if [[ "$USE_LUKS" -eq 1 ]]; then
+    log "Formatting LUKS2 container on $ROOT_PART..."
+    printf '%s' "$LUKS_PASS" | cryptsetup luksFormat --type luks2 --batch-mode --key-file=- "$ROOT_PART"
+    log "Opening LUKS2 container as cryptroot..."
+    printf '%s' "$LUKS_PASS" | cryptsetup open --key-file=- "$ROOT_PART" cryptroot
+    BTRFS_DEV="/dev/mapper/cryptroot"
+    LUKS_UUID="$(blkid -s UUID -o value "$ROOT_PART")"
+    [[ -n "$LUKS_UUID" ]] || die "Failed to read LUKS2 UUID from $ROOT_PART."
+fi
+
+# 4. Btrfs & Subvolumes
+log "Formatting Btrfs filesystem on $BTRFS_DEV..."
+mkfs.btrfs -f -L lubarchy-root "$BTRFS_DEV" >/dev/null
+
+mkdir -p /tmp/lubarchy-btrfs-top
+mount "$BTRFS_DEV" /tmp/lubarchy-btrfs-top
+for sv in @ @home @snapshots @log @cache; do
+    btrfs subvolume create "/tmp/lubarchy-btrfs-top/$sv" >/dev/null
+done
+umount /tmp/lubarchy-btrfs-top
+rmdir /tmp/lubarchy-btrfs-top
+
+MOUNT_OPTS="noatime,compress=zstd:1,space_cache=v2"
+log "Mounting Btrfs subvolumes at /mnt..."
+mount -o "${MOUNT_OPTS},subvol=@" "$BTRFS_DEV" /mnt
+mkdir -p /mnt/home /mnt/.snapshots /mnt/var/log /mnt/var/cache /mnt/boot
+mount -o "${MOUNT_OPTS},subvol=@home" "$BTRFS_DEV" /mnt/home
+mount -o "${MOUNT_OPTS},subvol=@snapshots" "$BTRFS_DEV" /mnt/.snapshots
+mount -o "${MOUNT_OPTS},subvol=@log" "$BTRFS_DEV" /mnt/var/log
+mount -o "${MOUNT_OPTS},subvol=@cache" "$BTRFS_DEV" /mnt/var/cache
+mount "$EFI_PART" /mnt/boot
+
+# 5. Offline system copy from live SquashFS
+log "Copying Lubarchy OS root filesystem from /run/archiso/airootfs/..."
+RSYNC_ARGS=(-aAXH --exclude='/dev/*' --exclude='/proc/*' --exclude='/sys/*' --exclude='/tmp/*' --exclude='/run/*' --exclude='/mnt/*' --exclude='/media/*' --exclude='/lost+found')
+if [[ "$UNATTENDED" -eq 0 && -t 1 ]]; then
+    RSYNC_ARGS+=(--info=progress2)
+fi
+rsync "${RSYNC_ARGS[@]}" /run/archiso/airootfs/ /mnt/
+mkdir -p /mnt/dev /mnt/proc /mnt/sys /mnt/tmp /mnt/run /mnt/mnt
+
+log "Installing kernel images into /mnt/boot/..."
+FOUND_LINUX=0
+FOUND_LTS=0
+for kfile in /mnt/usr/lib/modules/*/vmlinuz; do
+    [[ -f "$kfile" ]] || continue
+    if [[ "$kfile" == *-lts/* ]]; then
+        cp -f "$kfile" /mnt/boot/vmlinuz-linux-lts
+        FOUND_LTS=1
+    else
+        cp -f "$kfile" /mnt/boot/vmlinuz-linux
+        FOUND_LINUX=1
+    fi
+done
+if [[ "$FOUND_LINUX" -eq 0 && -f /run/archiso/bootmnt/lubarchy/boot/x86_64/vmlinuz-linux ]]; then
+    cp -f /run/archiso/bootmnt/lubarchy/boot/x86_64/vmlinuz-linux /mnt/boot/vmlinuz-linux
+    FOUND_LINUX=1
+fi
+if [[ "$FOUND_LTS" -eq 0 && -f /run/archiso/bootmnt/lubarchy/boot/x86_64/vmlinuz-linux-lts ]]; then
+    cp -f /run/archiso/bootmnt/lubarchy/boot/x86_64/vmlinuz-linux-lts /mnt/boot/vmlinuz-linux-lts
+    FOUND_LTS=1
+fi
+[[ "$FOUND_LINUX" -eq 1 && "$FOUND_LTS" -eq 1 ]] || die "Failed to locate both linux and linux-lts kernel images."
+
+# 6. Configure Target System
+log "Generating /etc/fstab..."
+genfstab -U /mnt > /mnt/etc/fstab
+
+log "Removing live-only artifacts..."
+rm -f /mnt/etc/lubarchy-live-mode \
+      /mnt/etc/mkinitcpio.conf.d/archiso.conf \
+      /mnt/etc/systemd/system/lubarchy-live-user.service \
+      /mnt/etc/systemd/system/multi-user.target.wants/lubarchy-live-user.service \
+      /mnt/usr/share/applications/lubarchy-install.desktop \
+      /mnt/etc/systemd/system/systemd-firstboot.service
+
+log "Setting up machine-id, hostname, timezone, locale, and keyboard..."
+rm -f /mnt/etc/machine-id
+arch-chroot /mnt systemd-machine-id-setup >/dev/null
+echo "$HOSTNAME_VAL" > /mnt/etc/hostname
+cat > /mnt/etc/hosts <<EOF
+127.0.0.1 localhost
+::1       localhost
+127.0.1.1 ${HOSTNAME_VAL}.localdomain ${HOSTNAME_VAL}
+EOF
+ln -sf "/usr/share/zoneinfo/${TIMEZONE_VAL}" /mnt/etc/localtime
+arch-chroot /mnt hwclock --systohc >/dev/null 2>&1 || true
+if ! grep -q '^en_US.UTF-8 UTF-8' /mnt/etc/locale.gen 2>/dev/null; then
+    sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /mnt/etc/locale.gen || echo "en_US.UTF-8 UTF-8" >> /mnt/etc/locale.gen
+fi
+arch-chroot /mnt locale-gen >/dev/null
+echo "LANG=en_US.UTF-8" > /mnt/etc/locale.conf
+echo "KEYMAP=us" > /mnt/etc/vconsole.conf
+
+log "Configuring user account ($USERNAME_VAL) and greetd..."
+if ! arch-chroot /mnt id "$USERNAME_VAL" >/dev/null 2>&1; then
+    arch-chroot /mnt useradd -m -G wheel,video,audio,input,seat,storage -s /usr/bin/bash "$USERNAME_VAL"
+else
+    arch-chroot /mnt usermod -aG wheel,video,audio,input,seat,storage "$USERNAME_VAL"
+fi
+cp -an /mnt/etc/skel/. "/mnt/home/${USERNAME_VAL}/"
+arch-chroot /mnt chown -R "${USERNAME_VAL}:${USERNAME_VAL}" "/home/${USERNAME_VAL}"
+printf '%s:%s\nroot:%s\n' "$USERNAME_VAL" "$USER_PASS" "$USER_PASS" | arch-chroot /mnt chpasswd
+if [[ "$USERNAME_VAL" != "lubarchy" ]] && arch-chroot /mnt id lubarchy >/dev/null 2>&1; then
+    arch-chroot /mnt userdel -r lubarchy >/dev/null 2>&1 || true
+fi
+
+# Passworded greetd session on installed system (drop passwordless live autologin)
+cat > /mnt/etc/greetd/config.toml <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --cmd /usr/local/bin/lubarchy-session"
+user = "greeter"
+EOF
+
+# Fix qt6ct color_scheme_path for target user home directory
+if [[ -f "/mnt/home/${USERNAME_VAL}/.config/qt6ct/qt6ct.conf" ]]; then
+    sed -i "s|/home/lubarchy/|/home/${USERNAME_VAL}/|g" "/mnt/home/${USERNAME_VAL}/.config/qt6ct/qt6ct.conf"
+    arch-chroot /mnt chown "${USERNAME_VAL}:${USERNAME_VAL}" "/home/${USERNAME_VAL}/.config/qt6ct/qt6ct.conf"
+fi
+
+# 7. mkinitcpio configuration for installed target
+log "Configuring mkinitcpio (LUKS=$USE_LUKS)..."
+if [[ "$USE_LUKS" -eq 1 ]]; then
+    HOOKS_LINE='HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)'
+else
+    HOOKS_LINE='HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)'
+fi
+cat > /mnt/etc/mkinitcpio.conf <<EOF
+# Lubarchy OS installed initramfs configuration
+MODULES=(btrfs)
+BINARIES=()
+FILES=()
+${HOOKS_LINE}
+COMPRESSION="zstd"
+EOF
+
+cat > /mnt/etc/mkinitcpio.d/linux.preset <<'EOF'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default' 'fallback')
+default_image="/boot/initramfs-linux.img"
+fallback_image="/boot/initramfs-linux-fallback.img"
+fallback_options="-S autodetect"
+EOF
+
+cat > /mnt/etc/mkinitcpio.d/linux-lts.preset <<'EOF'
+ALL_kver="/boot/vmlinuz-linux-lts"
+PRESETS=('default' 'fallback')
+default_image="/boot/initramfs-linux-lts.img"
+fallback_image="/boot/initramfs-linux-lts-fallback.img"
+fallback_options="-S autodetect"
+EOF
+
+# 8. Snapper setup on @snapshots
+log "Configuring Snapper for Btrfs root..."
+umount /mnt/.snapshots
+rmdir /mnt/.snapshots
+arch-chroot /mnt snapper --no-dbus -c root create-config /
+btrfs subvolume delete /mnt/.snapshots >/dev/null
+mkdir -p /mnt/.snapshots
+mount -o "${MOUNT_OPTS},subvol=@snapshots" "$BTRFS_DEV" /mnt/.snapshots
+chmod 750 /mnt/.snapshots
+arch-chroot /mnt snapper --no-dbus -c root create --description "Fresh Lubarchy OS install" >/dev/null
+
+# 9. GPU / Driver Handoff
+log "Running GPU hardware handoff..."
+mkdir -p /mnt/etc/lubarchy
+arch-chroot /mnt /usr/local/bin/lubarchy-gpu-detect.sh --env-only || true
+GPU_MODE="env-only"
+if [[ "$GPU_ONLINE" -eq 1 ]]; then
+    if arch-chroot /mnt /usr/local/bin/lubarchy-gpu-detect.sh; then
+        GPU_MODE="full"
+    else
+        log "WARNING: online GPU driver install failed; kept --env-only fallback."
+    fi
+fi
+{
+    echo "GPU_HANDOFF_MODE=$GPU_MODE"
+    echo "GPU_DEVICES=$(lspci -nn 2>/dev/null | grep -E 'VGA|3D|Display' | tr '\n' ' ' || true)"
+} > /mnt/etc/lubarchy/gpu-handoff.conf
+
+# 10. Generate initramfs for both kernels
+log "Generating initramfs images (linux & linux-lts)..."
+arch-chroot /mnt mkinitcpio -P
+
+# 11. Bootloader installation
+ROOT_FS_UUID="$(blkid -s UUID -o value "$BTRFS_DEV")"
+[[ -n "$ROOT_FS_UUID" ]] || die "Failed to read Btrfs UUID from $BTRFS_DEV."
+
+if [[ "$USE_LUKS" -eq 1 ]]; then
+    ROOT_CMDLINE="rd.luks.name=${LUKS_UUID}=cryptroot root=/dev/mapper/cryptroot"
+else
+    ROOT_CMDLINE="root=UUID=${ROOT_FS_UUID}"
+fi
+echo "$ROOT_CMDLINE" > /mnt/etc/lubarchy/root-cmdline
+
+log "Installing bootloader: $BOOTLOADER..."
+if [[ "$BOOTLOADER" == "limine" ]]; then
+    mkdir -p /mnt/boot/EFI/BOOT /mnt/boot/EFI/limine
+    cp -f /mnt/usr/share/limine/BOOTX64.EFI /mnt/boot/EFI/BOOT/BOOTX64.EFI
+    cp -f /mnt/usr/share/limine/BOOTX64.EFI /mnt/boot/EFI/limine/BOOTX64.EFI
+    efibootmgr --create --disk "$TARGET_DISK" --part 1 --label "Lubarchy OS (Limine)" --loader '\EFI\limine\BOOTX64.EFI' --unicode >/dev/null 2>&1 || true
+
+    {
+        echo "timeout: 5"
+        echo ""
+        echo "/Lubarchy OS (Linux)"
+        echo "    protocol: linux"
+        echo "    kernel_path: boot():/vmlinuz-linux"
+        echo "    cmdline: ${ROOT_CMDLINE} rootflags=subvol=@ rw quiet splash"
+        [[ -f /mnt/boot/intel-ucode.img ]] && echo "    module_path: boot():/intel-ucode.img"
+        [[ -f /mnt/boot/amd-ucode.img ]] && echo "    module_path: boot():/amd-ucode.img"
+        echo "    module_path: boot():/initramfs-linux.img"
+        echo ""
+        echo "/Lubarchy OS (Linux LTS)"
+        echo "    protocol: linux"
+        echo "    kernel_path: boot():/vmlinuz-linux-lts"
+        echo "    cmdline: ${ROOT_CMDLINE} rootflags=subvol=@ rw quiet splash"
+        [[ -f /mnt/boot/intel-ucode.img ]] && echo "    module_path: boot():/intel-ucode.img"
+        [[ -f /mnt/boot/amd-ucode.img ]] && echo "    module_path: boot():/amd-ucode.img"
+        echo "    module_path: boot():/initramfs-linux-lts.img"
+    } > /mnt/boot/limine.conf
+
+    arch-chroot /mnt /usr/local/bin/lubarchy-limine-sync
+else
+    arch-chroot /mnt bootctl install --esp-path=/boot --no-variables >/dev/null 2>&1 || arch-chroot /mnt bootctl install --esp-path=/boot >/dev/null
+    mkdir -p /mnt/boot/loader/entries
+    cat > /mnt/boot/loader/loader.conf <<'EOF'
+default lubarchy-linux.conf
+timeout 5
+console-mode max
+editor no
+EOF
+    {
+        echo "title   Lubarchy OS (Linux)"
+        echo "linux   /vmlinuz-linux"
+        [[ -f /mnt/boot/intel-ucode.img ]] && echo "initrd  /intel-ucode.img"
+        [[ -f /mnt/boot/amd-ucode.img ]] && echo "initrd  /amd-ucode.img"
+        echo "initrd  /initramfs-linux.img"
+        echo "options ${ROOT_CMDLINE} rootflags=subvol=@ rw quiet splash"
+    } > /mnt/boot/loader/entries/lubarchy-linux.conf
+    {
+        echo "title   Lubarchy OS (Linux LTS)"
+        echo "linux   /vmlinuz-linux-lts"
+        [[ -f /mnt/boot/intel-ucode.img ]] && echo "initrd  /intel-ucode.img"
+        [[ -f /mnt/boot/amd-ucode.img ]] && echo "initrd  /amd-ucode.img"
+        echo "initrd  /initramfs-linux-lts.img"
+        echo "options ${ROOT_CMDLINE} rootflags=subvol=@ rw quiet splash"
+    } > /mnt/boot/loader/entries/lubarchy-linux-lts.conf
+fi
+
+# Clean unmount happens via EXIT trap on success too
+log "Lubarchy OS installation complete!"
+echo "  Disk       : $TARGET_DISK"
+echo "  Encryption : $([[ "$USE_LUKS" -eq 1 ]] && echo "LUKS2 (UUID=$LUKS_UUID)" || echo "None")"
+echo "  Subvolumes : @, @home, @snapshots, @log, @cache"
+echo "  Bootloader : $BOOTLOADER"
+echo "  User       : $USERNAME_VAL"
+echo "  GPU Mode   : $GPU_MODE"
+
+if [[ "$UNATTENDED" -eq 0 && "$NO_REBOOT" -eq 0 ]]; then
+    read -r -p "Reboot now? [y/N]: " rboot || true
+    if [[ "${rboot:-n}" =~ ^[Yy]$ ]]; then
+        sync
+        umount -R /mnt >/dev/null 2>&1 || true
+        [[ -e /dev/mapper/cryptroot ]] && cryptsetup close cryptroot >/dev/null 2>&1 || true
+        reboot
+    fi
+fi

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Lubarchy OS
+Comment=Guided disk installer with optional LUKS2, Btrfs subvolumes, Snapper, and Limine or systemd-boot
+Exec=ghostty --class=org.lubarchy.welcome -e sudo /usr/local/bin/lubarchy-install
+Icon=system-software-install
+Terminal=false
+Categories=System;Settings;
