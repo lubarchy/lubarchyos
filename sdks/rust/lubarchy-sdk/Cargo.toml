@@ -1,0 +1,24 @@
+[package]
+name = "lubarchy-sdk"
+version = "0.1.0"
+edition = "2024"
+authors = ["Lubarchy Project"]
+description = "Thin Rust client SDK for the local lubarchy-core HTTP IPC daemon."
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "time"] }
+
+[dev-dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
