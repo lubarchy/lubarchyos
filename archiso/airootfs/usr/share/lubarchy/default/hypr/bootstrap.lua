@@ -1,14 +1,13 @@
--- Lubarchy OS Hyprland Lua bootstrap
+-- Lubarchy OS Hyprland Lua module path bootstrap.
 
 local home = os.getenv("HOME") or ""
-local sys_path = os.getenv("LUBARCHY_PATH") or "/usr/share/lubarchy"
 local reload_prefixes = {
   "default.hypr",
   "hypr",
-  "lubarchy.themes.active",
+  "lubarchy.current.theme",
 }
 
-local function should_reload(module)
+local function should_reload_module(module)
   for _, prefix in ipairs(reload_prefixes) do
     if module == prefix or module:sub(1, #prefix + 1) == prefix .. "." then
       return true
@@ -17,20 +16,21 @@ local function should_reload(module)
   return false
 end
 
-local to_reload = {}
+local modules_to_reload = {}
 for module in pairs(package.loaded) do
-  if should_reload(module) then
-    table.insert(to_reload, module)
+  if should_reload_module(module) then
+    table.insert(modules_to_reload, module)
   end
 end
-for _, module in ipairs(to_reload) do
+
+for _, module in ipairs(modules_to_reload) do
   package.loaded[module] = nil
 end
 
 package.path = home
-  .. "/.config/?.lua;"
+  .. "/.local/state/?.lua;"
   .. home
-  .. "/.config/lubarchy/themes/active/?.lua;"
-  .. sys_path
+  .. "/.config/?.lua;"
+  .. (os.getenv("LUBARCHY_PATH") or "/usr/share/lubarchy")
   .. "/?.lua;"
   .. package.path

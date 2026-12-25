@@ -1,6 +1,32 @@
--- Lubarchy OS default window rules
+-- Window rules and transparency parity for Lubarchy OS.
+
 L.window(".*", { suppress_event = "maximize" })
-L.window("org\\.gnome\\.Calculator", { float = true })
+
+-- Prevent empty XWayland helper windows from stealing focus.
+L.window(
+  {
+    class = "^$",
+    title = "^$",
+    xwayland = true,
+    float = true,
+    fullscreen = false,
+    pin = false,
+  },
+  { no_focus = true }
+)
+
+-- Tag terminals uniformly for clipboard and transparency rules.
+L.window(
+  "(Alacritty|kitty|com.mitchellh.ghostty|foot|org\\.codeberg\\.dnkl\\.foot|wezterm|org\\.lubarchy\\..*|TUI\\..*)",
+  { tag = "+terminal" }
+)
+
+-- Floating utility windows.
+L.window("org.gnome.Calculator", { float = true })
+L.window("satty", { float = true })
 L.window("imv", { float = true })
-L.window("mpv", { float = true })
-L.window({ class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false }, { no_focus = true })
+
+-- Standard transparency opt-ins.
+L.transparent_window({ tag = "terminal" })
+L.transparent_window("(org\\.gnome\\.Nautilus)")
+L.transparent_window({ tag = "transparent" })

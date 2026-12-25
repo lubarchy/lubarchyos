@@ -1,8 +1,19 @@
--- Lubarchy OS autostart
+-- Lubarchy OS autostart parity
+
 hl.on("hyprland.start", function()
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+  hl.exec_cmd("wl-paste --type text --watch cliphist store")
+  hl.exec_cmd("wl-paste --type image --watch cliphist store")
   hl.exec_cmd("mako")
   hl.exec_cmd("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1")
-  hl.exec_cmd("quickshell -p /usr/share/lubarchy/shell")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface icon-theme 'Adwaita'")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-theme 'default'")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-size 24")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface font-name 'Adwaita Sans 11'")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface monospace-font-name 'Adwaita Mono 11'")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface document-font-name 'Adwaita Sans 12'")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'")
+  hl.exec_cmd("bash -c 'QS_DISABLE_CRASH_HANDLER=1 quickshell -n -p /usr/share/lubarchy/shell >/tmp/lubarchy-quickshell.log 2>&1'")
   hl.exec_cmd("lubarchy-live-selftest")
 end)

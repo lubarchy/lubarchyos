@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Neovim
+Comment=Edit text files in Ghostty with Neovim
+Exec=ghostty -e nvim %F
+Icon=nvim
+Terminal=false
+Categories=Utility;TextEditor;Development;
+MimeType=text/plain;text/english;application/json;application/xml;application/x-shellscript;text/x-lua;

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "idle": {
+    "screensaver": 150,
+    "lock": 300
+  },
+  "bar": {
+    "position": "top",
+    "background": "solid",
+    "height": 26,
+    "layout": {
+      "left": [
+        { "id": "lubarchy.menu" },
+        { "id": "lubarchy.workspaces" }
+      ],
+      "centerBegin": [],
+      "center": [
+        {
+          "id": "lubarchy.clock",
+          "format": "dddd HH:mm",
+          "formatAlt": "d MMMM 'W'ww yyyy"
+        }
+      ],
+      "centerEnd": [],
+      "right": [
+        { "id": "lubarchy.tray" },
+        { "id": "lubarchy.keyboard-layout" },
+        { "id": "lubarchy.audio" },
+        { "id": "lubarchy.network" },
+        { "id": "lubarchy.power" }
+      ]
+    }
+  },
+  "dock": {
+    "position": "bottom",
+    "background": "auto",
+    "pinned": [
+      { "id": "files", "label": "Files", "icon": "", "exec": "nautilus" },
+      { "id": "terminal", "label": "Terminal", "icon": "", "exec": "ghostty" },
+      { "id": "editor", "label": "Editor", "icon": "", "exec": "ghostty -e nvim" },
+      { "id": "calculator", "label": "Calc", "icon": "", "exec": "gnome-calculator" },
+      { "id": "media", "label": "Media", "icon": "", "exec": "mpv" },
+      { "id": "images", "label": "Images", "icon": "", "exec": "imv" },
+      { "id": "monitor", "label": "Monitor", "icon": "", "exec": "ghostty -e btop" },
+      { "id": "launcher", "label": "Apps", "icon": "", "exec": "fuzzel" }
+    ]
+  },
+  "plugins": []
+}

@@ -2,42 +2,46 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-Item {
+QtObject {
     id: theme
 
-    property string themeName: "midnight"
-    property color background: "#0f172a"
-    property color surface: "#1e293b"
-    property color foreground: "#e2e8f0"
-    property color muted: "#475569"
-    property color accent: "#38bdf8"
-    property color accentAlt: "#818cf8"
-    property color urgent: "#f87171"
+    property string themeName: "tokyo-night"
+    property color background: "#1a1b26"
+    property color surface: "#24283b"
+    property color foreground: "#a9b1d6"
+    property color muted: "#414868"
+    property color accent: "#7aa2f7"
+    property color urgent: "#f7768e"
+    property color warning: "#e0af68"
+    property string fontFamily: "JetBrainsMono Nerd Font"
+    property int baseFontSize: 12
+    property int barHeight: 26
+    property int cornerRadius: 0
 
-    readonly property string activePath: Quickshell.env("HOME") + "/.config/lubarchy/themes/active/theme.json"
+    readonly property string themeFilePath: Quickshell.env("HOME") + "/.config/lubarchy/themes/active/theme.json"
+    readonly property string shellConfigPath: Quickshell.env("HOME") + "/.config/lubarchy/shell.json"
 
     function applyJson(raw) {
         try {
-            var data = JSON.parse(raw)
-            if (data.name) themeName = data.name
-            var c = data.colors || {}
-            if (c.background) background = c.background
-            if (c.surface) surface = c.surface
-            if (c.foreground) foreground = c.foreground
-            if (c.muted) muted = c.muted
-            if (c.accent) accent = c.accent
-            if (c.accent_alt) accentAlt = c.accent_alt
-            if (c.red) urgent = c.red
-        } catch (e) {
-            // Keep built-in defaults if theme file is invalid
+            const data = JSON.parse(raw)
+            if (data.name) theme.themeName = data.name
+            const c = data.colors || {}
+            if (c.background) theme.background = c.background
+            if (c.surface) theme.surface = c.surface
+            if (c.foreground) theme.foreground = c.foreground
+            if (c.muted) theme.muted = c.muted
+            if (c.accent) theme.accent = c.accent
+            if (c.red) theme.urgent = c.red
+            if (c.yellow) theme.warning = c.yellow
+        } catch (err) {
+            console.warn("Theme parse error:", err)
         }
     }
 
-    FileView {
-        id: themeFile
-        path: theme.activePath
+    property FileView themeFile: FileView {
+        path: theme.themeFilePath
         watchChanges: true
-        onFileChanged: reload()
         onLoaded: theme.applyJson(text())
+        onFileChanged: reload()
     }
 }

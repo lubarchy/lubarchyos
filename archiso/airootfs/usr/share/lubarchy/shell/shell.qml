@@ -16,4 +16,13 @@ ShellRoot {
             theme: activeTheme
         }
     }
+
+    Variants {
+        model: Quickshell.screens
+        Dock {
+            required property var modelData
+            screen: modelData
+            theme: activeTheme
+        }
+    }
 }

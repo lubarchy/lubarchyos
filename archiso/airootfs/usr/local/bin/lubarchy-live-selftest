@@ -31,6 +31,23 @@ emit "SYSCTL_INOTIFY=$(sysctl -n fs.inotify.max_user_watches 2>/dev/null || echo
 if command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1; then
     emit "HYPRLAND=OK $(hyprctl version | head -n 1)"
     emit "MONITORS=$(hyprctl monitors | grep -E '^Monitor ' | tr '\n' ' ')"
+    HYPR_ERRS="$(hyprctl configerrors 2>/dev/null | sed '/^[[:space:]]*$/d' | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+    if [[ -z "$HYPR_ERRS" ]]; then
+        emit "HYPR_CONFIG_ERRORS=NONE"
+    else
+        emit "HYPR_CONFIG_ERRORS=$HYPR_ERRS"
+        PASS=0
+    fi
+    ROUNDING="$(hyprctl -j getoption decoration:rounding 2>/dev/null | jq -r '.int // empty' || echo missing)"
+    GAPS_IN="$(hyprctl -j getoption general:gaps_in 2>/dev/null | jq -r '.custom // .int // empty' | awk '{print $1}' || echo missing)"
+    GAPS_OUT="$(hyprctl -j getoption general:gaps_out 2>/dev/null | jq -r '.custom // .int // empty' | awk '{print $1}' || echo missing)"
+    emit "HYPR_STYLE=rounding:$ROUNDING gaps_in:$GAPS_IN gaps_out:$GAPS_OUT"
+    if [[ "$ROUNDING" != "0" ]] || [[ "$GAPS_IN" != "5" ]] || [[ "$GAPS_OUT" != "10" ]]; then
+        emit "HYPR_STYLE_CHECK=FAIL"
+        PASS=0
+    else
+        emit "HYPR_STYLE_CHECK=OK"
+    fi
 else
     emit "HYPRLAND=FAIL"
     PASS=0
@@ -41,6 +58,12 @@ if pgrep -a quickshell >/dev/null 2>&1; then
 else
     emit "QUICKSHELL=FAIL"
     PASS=0
+fi
+if [[ -s /tmp/lubarchy-quickshell.log ]]; then
+    QS_ERR="$(grep -iE 'error|warn|cannot|failed|undefined' /tmp/lubarchy-quickshell.log | head -n 10 | tr '\n' '|' || true)"
+    emit "QUICKSHELL_LOG=${QS_ERR:-CLEAN}"
+else
+    emit "QUICKSHELL_LOG=CLEAN"
 fi
 
 MISSING_APPS=""
@@ -188,11 +211,16 @@ else
     PASS=0
 fi
 
-# Theme switching test
-if lubarchy-theme-set tokyo-night >/dev/null 2>&1 \
-   && [[ "$(lubarchy-theme-set --current)" == "tokyo-night" ]] \
+# Theme parity & switching test
+DEF_THEME="$(lubarchy-theme-set --current 2>/dev/null || echo missing)"
+emit "THEME_DEFAULT=$DEF_THEME"
+if [[ "$DEF_THEME" == "tokyo-night" ]] \
+   && lubarchy-theme-set nord >/dev/null 2>&1 \
+   && [[ "$(lubarchy-theme-set --current)" == "nord" ]] \
    && [[ -f "$HOME/.config/lubarchy/themes/active/hyprland.lua" ]] \
-   && lubarchy-theme-set midnight >/dev/null 2>&1; then
+   && [[ -f "$HOME/.config/lubarchy/themes/active/qt6ct-colors.conf" ]] \
+   && [[ -f "$HOME/.config/lubarchy/themes/active/btop.theme" ]] \
+   && lubarchy-theme-set tokyo-night >/dev/null 2>&1; then
     emit "THEME_SWITCH=OK"
 else
     emit "THEME_SWITCH=FAIL"
