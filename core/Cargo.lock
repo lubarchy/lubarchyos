@@ -704,7 +704,6 @@ version = "0.1.0"
 dependencies = [
  "async-stream",
  "axum",
- "bytes",
  "futures-util",
  "reqwest",
  "serde",
