@@ -331,7 +331,7 @@ sleep 1
 [[ -b "$EFI_PART" && -b "$ROOT_PART" ]] || die "Expected partitions $EFI_PART and $ROOT_PART did not appear."
 
 log "Formatting EFI System Partition ($EFI_PART)..."
-mkfs.fat -F32 -n LUBARCHY_EFI "$EFI_PART" >/dev/null
+mkfs.fat -F32 -n LUBARCHY "$EFI_PART" >/dev/null
 
 # 3. Optional/Default LUKS2
 if [[ "$USE_LUKS" -eq 1 ]]; then
